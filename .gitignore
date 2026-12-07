@@ -23,6 +23,7 @@ backend/Thera_Project/Thera_App/migrations/__pycache__/
 
 # Databases
 *.sqlite3
+media/
 
 # OS Files
 .DS_Store

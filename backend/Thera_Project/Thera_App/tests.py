@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -853,6 +853,141 @@ class TherapistAuthAPITests(APITestCase):
             format='json',
         )
         self.assertEqual(verify_resp.status_code, status.HTTP_200_OK)
+
+
+class TherapistProfileAndUploadAPITests(APITestCase):
+    def setUp(self):
+        self.profile_url = reverse('therapist-profile-detail')
+        self.docs_url = reverse('therapist-documents')
+
+        self.user = User.objects.create_user(
+            username='profile.slp@example.com',
+            email='profile.slp@example.com',
+            password='password123',
+            first_name='Meera',
+            last_name='Nair',
+        )
+        self.profile = TherapistProfile.objects.create(
+            user=self.user,
+            phone_number='+91 9000011111',
+            is_verified=True,
+            verified_at=timezone.now(),
+        )
+        self.token = Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.token.key)
+
+    def test_profile_get_and_patch_persistence(self):
+        get_resp = self.client.get(self.profile_url)
+        self.assertEqual(get_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_resp.data['email'], 'profile.slp@example.com')
+
+        payload = {
+            'first_name': 'Dr. Meera',
+            'last_name': 'Nair',
+            'phone_number': '+91 9000022222',
+            'location': 'Bengaluru, India',
+            'bio': 'Pediatric SLP focused on early intervention.',
+            'qualifications': 'MASLP, RCI Registered',
+            'specialisations': 'Speech Therapy, AAC',
+            'experience_years': 6,
+            'experience_details': '6 years across school and CDC teams.',
+            'license_number': 'RCI-A12345',
+            'current_employment': 'BrightSteps CDC',
+            'expected_salary': '8 LPA',
+            'preferred_location': 'Bengaluru / Hybrid',
+            'preferred_job_type': 'full_time',
+            'notice_period': '30 days',
+        }
+        patch_resp = self.client.patch(self.profile_url, payload, format='json')
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_resp.data['license_number'], 'RCI-A12345')
+        self.assertEqual(patch_resp.data['expected_salary'], '8 LPA')
+        self.assertEqual(patch_resp.data['preferred_job_type'], 'full_time')
+        self.assertEqual(patch_resp.data['notice_period'], '30 days')
+
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.qualifications, 'MASLP, RCI Registered')
+        self.assertEqual(self.profile.experience_years, 6)
+
+    def test_document_upload_validation_replace_and_delete(self):
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            with override_settings(MEDIA_ROOT=tmp_dir):
+                # Reject invalid extension
+                bad_resume = SimpleUploadedFile('malware.exe', b'bad', content_type='application/octet-stream')
+                bad_resp = self.client.post(
+                    self.docs_url,
+                    {'doc_type': 'resume', 'file': bad_resume},
+                    format='multipart',
+                )
+                self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+                # Reject oversized file (> 5MB)
+                big_pdf = SimpleUploadedFile('huge.pdf', b'x' * (5 * 1024 * 1024 + 10), content_type='application/pdf')
+                big_resp = self.client.post(
+                    self.docs_url,
+                    {'doc_type': 'resume', 'file': big_pdf},
+                    format='multipart',
+                )
+                self.assertEqual(big_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+                # Upload valid photo, resume, and certificate
+                photo = SimpleUploadedFile('avatar.png', b'\x89PNG\r\n\x1a\n', content_type='image/png')
+                photo_resp = self.client.post(
+                    self.docs_url,
+                    {'doc_type': 'photo', 'file': photo},
+                    format='multipart',
+                )
+                self.assertEqual(photo_resp.status_code, status.HTTP_200_OK)
+                self.assertTrue(photo_resp.data['photo_name'].endswith('.png'))
+
+                resume = SimpleUploadedFile('cv.pdf', b'%PDF-1.4 sample', content_type='application/pdf')
+                resume_resp = self.client.post(
+                    self.docs_url,
+                    {'doc_type': 'resume', 'file': resume},
+                    format='multipart',
+                )
+                self.assertEqual(resume_resp.status_code, status.HTTP_200_OK)
+                self.assertTrue(resume_resp.data['resume_name'].endswith('.pdf'))
+
+                cert = SimpleUploadedFile('rci-cert.pdf', b'%PDF-1.4 cert', content_type='application/pdf')
+                cert_resp = self.client.post(
+                    self.docs_url,
+                    {'doc_type': 'certificate', 'title': 'RCI License', 'file': cert},
+                    format='multipart',
+                )
+                self.assertEqual(cert_resp.status_code, status.HTTP_200_OK)
+                self.assertEqual(len(cert_resp.data['certificates']), 1)
+                cert_id = cert_resp.data['certificates'][0]['id']
+
+                # Replace resume with DOCX
+                resume_docx = SimpleUploadedFile('cv-v2.docx', b'PK\x03\x04', content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+                replace_resp = self.client.post(
+                    self.docs_url,
+                    {'doc_type': 'resume', 'file': resume_docx},
+                    format='multipart',
+                )
+                self.assertEqual(replace_resp.status_code, status.HTTP_200_OK)
+                self.assertTrue(replace_resp.data['resume_name'].endswith('.docx'))
+
+                # Delete certificate and resume
+                del_cert = self.client.delete(f"{self.docs_url}?doc_type=certificate&id={cert_id}")
+                self.assertEqual(del_cert.status_code, status.HTTP_200_OK)
+                self.assertEqual(len(del_cert.data['certificates']), 0)
+
+                del_resume = self.client.delete(f"{self.docs_url}?doc_type=resume")
+                self.assertEqual(del_resume.status_code, status.HTTP_200_OK)
+                self.assertIsNone(del_resume.data['resume_url'])
+
+    def test_unverified_therapist_blocked_from_profile(self):
+        self.profile.is_verified = False
+        self.profile.save(update_fields=['is_verified'])
+        resp = self.client.get(self.profile_url)
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
 
 
 

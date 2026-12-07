@@ -43,6 +43,105 @@ export interface TherapistCheckAuthResponse {
 
 export interface TherapistDashboardResponse {
   therapist: TherapistUser;
+  profile?: TherapistProfileData;
+}
+
+export interface TherapistCertificateItem {
+  id: string;
+  title: string;
+  file_url: string | null;
+  file_name: string | null;
+  uploaded_at: string;
+}
+
+export interface TherapistProfileData {
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone_number: string;
+  location: string | null;
+  bio: string | null;
+  qualifications: string | null;
+  specialisations: string | null;
+  experience_years: number;
+  experience_details: string | null;
+  license_number: string | null;
+  current_employment: string | null;
+  expected_salary: string | null;
+  preferred_location: string | null;
+  preferred_job_type: '' | 'full_time' | 'part_time' | 'contract' | 'temporary' | 'other' | null;
+  notice_period: string | null;
+  photo_url: string | null;
+  photo_name: string | null;
+  resume_url: string | null;
+  resume_name: string | null;
+  certificates: TherapistCertificateItem[];
+  is_verified: boolean;
+  verified_at: string | null;
+}
+
+export type TherapistProfileUpdateInput = Partial<
+  Pick<
+    TherapistProfileData,
+    | 'first_name'
+    | 'last_name'
+    | 'phone_number'
+    | 'location'
+    | 'bio'
+    | 'qualifications'
+    | 'specialisations'
+    | 'experience_years'
+    | 'experience_details'
+    | 'license_number'
+    | 'current_employment'
+    | 'expected_salary'
+    | 'preferred_location'
+    | 'preferred_job_type'
+    | 'notice_period'
+  >
+>;
+
+export async function getTherapistProfile(): Promise<TherapistProfileData> {
+  return apiRequest<TherapistProfileData>('/therapist/profile/', {
+    method: 'GET',
+  });
+}
+
+export async function updateTherapistProfile(
+  updates: TherapistProfileUpdateInput
+): Promise<TherapistProfileData> {
+  return apiRequest<TherapistProfileData>('/therapist/profile/', {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}
+
+export async function uploadTherapistDocument(
+  docType: 'photo' | 'resume' | 'certificate',
+  file: File,
+  options?: { title?: string; certificateId?: string }
+): Promise<TherapistProfileData> {
+  const formData = new FormData();
+  formData.append('doc_type', docType);
+  formData.append('file', file);
+  if (options?.title) formData.append('title', options.title);
+  if (options?.certificateId) formData.append('certificate_id', options.certificateId);
+
+  return apiRequest<TherapistProfileData>('/therapist/documents/', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export async function deleteTherapistDocument(
+  docType: 'photo' | 'resume' | 'certificate',
+  id?: string
+): Promise<TherapistProfileData> {
+  const params = new URLSearchParams({ doc_type: docType });
+  if (id) params.set('id', id);
+  return apiRequest<TherapistProfileData>(`/therapist/documents/?${params.toString()}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function registerTherapist(

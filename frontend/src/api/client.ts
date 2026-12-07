@@ -6,9 +6,10 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
   
+  const isFormData = typeof FormData !== 'undefined' && options?.body instanceof FormData;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...options?.headers as Record<string, string>,
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(options?.headers as Record<string, string>),
   };
 
   // Retrieve token and append Token Authorization header

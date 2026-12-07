@@ -4,19 +4,24 @@ import { useNavigate } from 'react-router-dom';
 import { UserCheck, ShieldCheck, LogOut, Briefcase, Users, Mail, Phone, RefreshCw } from 'lucide-react';
 import { Card, Button, Badge, Alert } from '../components/ui';
 import { getTherapistDashboard, logoutTherapist } from '../api/therapists';
-import type { TherapistUser } from '../api/therapists';
+import type { TherapistUser, TherapistProfileData } from '../api/therapists';
+import { TherapistProfileEditor } from '../features/therapist/TherapistProfileEditor';
 
 export default function TherapistDashboardPage(): ReactNode {
   const navigate = useNavigate();
   const [therapist, setTherapist] = useState<TherapistUser | null>(null);
+  const [profile, setProfile] = useState<TherapistProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     getTherapistDashboard()
-      .then((res) => {
-        if (!cancelled) setTherapist(res.therapist);
+      .then((dashRes) => {
+        if (!cancelled) {
+          setTherapist(dashRes.therapist);
+          if (dashRes.profile) setProfile(dashRes.profile);
+        }
       })
       .catch(() => {
         if (!cancelled) setError('Unable to load your therapist profile summary.');
@@ -28,6 +33,21 @@ export default function TherapistDashboardPage(): ReactNode {
       cancelled = true;
     };
   }, []);
+
+  const handleProfileUpdate = (updated: TherapistProfileData) => {
+    setProfile(updated);
+    setTherapist((prev) =>
+      prev
+        ? {
+            ...prev,
+            first_name: updated.first_name,
+            last_name: updated.last_name,
+            name: `${updated.first_name} ${updated.last_name}`.trim() || prev.email,
+            phone_number: updated.phone_number,
+          }
+        : prev
+    );
+  };
 
   const handleLogout = async () => {
     await logoutTherapist();
@@ -129,6 +149,13 @@ export default function TherapistDashboardPage(): ReactNode {
                 </p>
               </Card>
             </div>
+
+            {profile && (
+              <TherapistProfileEditor
+                profile={profile}
+                onProfileChange={handleProfileUpdate}
+              />
+            )}
           </>
         ) : null}
       </main>

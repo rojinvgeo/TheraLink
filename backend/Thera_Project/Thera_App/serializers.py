@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -261,6 +261,88 @@ class TherapistResendOTPSerializer(serializers.Serializer):
 class TherapistLoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
+
+
+class TherapistCertificateSerializer(serializers.ModelSerializer):
+    file_url = serializers.SerializerMethodField()
+    file_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TherapistCertificate
+        fields = ['id', 'title', 'file_url', 'file_name', 'uploaded_at']
+
+    def get_file_url(self, obj):
+        if not obj.file:
+            return None
+        request = self.context.get('request')
+        url = obj.file.url
+        return request.build_absolute_uri(url) if request else url
+
+    def get_file_name(self, obj):
+        import os
+        return os.path.basename(obj.file.name) if obj.file else None
+
+
+class TherapistProfileDetailSerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(source='user.first_name', max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(source='user.last_name', max_length=150, required=False, allow_blank=True)
+    email = serializers.EmailField(source='user.email', read_only=True)
+    photo_url = serializers.SerializerMethodField()
+    photo_name = serializers.SerializerMethodField()
+    resume_url = serializers.SerializerMethodField()
+    resume_name = serializers.SerializerMethodField()
+    certificates = TherapistCertificateSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = TherapistProfile
+        fields = [
+            'first_name', 'last_name', 'email', 'phone_number',
+            'location', 'bio', 'qualifications', 'specialisations',
+            'experience_years', 'experience_details', 'license_number',
+            'current_employment', 'expected_salary', 'preferred_location',
+            'preferred_job_type', 'notice_period',
+            'photo_url', 'photo_name', 'resume_url', 'resume_name',
+            'certificates', 'is_verified', 'verified_at',
+        ]
+        read_only_fields = ['email', 'is_verified', 'verified_at']
+
+    def _build_file_url(self, field):
+        if not field:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(field.url) if request else field.url
+
+    def _file_name(self, field):
+        import os
+        return os.path.basename(field.name) if field else None
+
+    def get_photo_url(self, obj):
+        return self._build_file_url(obj.photo)
+
+    def get_photo_name(self, obj):
+        return self._file_name(obj.photo)
+
+    def get_resume_url(self, obj):
+        return self._build_file_url(obj.resume)
+
+    def get_resume_name(self, obj):
+        return self._file_name(obj.resume)
+
+    def update(self, instance, validated_data):
+        user_data = validated_data.pop('user', {})
+        if user_data:
+            user = instance.user
+            if 'first_name' in user_data:
+                user.first_name = user_data['first_name'].strip()
+            if 'last_name' in user_data:
+                user.last_name = user_data['last_name'].strip()
+            user.save(update_fields=['first_name', 'last_name'])
+
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        return instance
+
 
 
 

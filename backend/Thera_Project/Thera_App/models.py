@@ -292,6 +292,20 @@ class BlogArticle(models.Model):
 class TherapistProfile(models.Model):
     user = models.OneToOneField('auth.User', on_delete=models.CASCADE, related_name='therapist_profile')
     phone_number = models.CharField(max_length=50)
+    location = models.CharField(max_length=150, blank=True, null=True)
+    bio = models.TextField(blank=True, null=True)
+    qualifications = models.CharField(max_length=255, blank=True, null=True)
+    specialisations = models.CharField(max_length=255, blank=True, null=True)
+    experience_years = models.PositiveIntegerField(default=0)
+    experience_details = models.TextField(blank=True, null=True)
+    license_number = models.CharField(max_length=150, blank=True, null=True)
+    current_employment = models.CharField(max_length=255, blank=True, null=True)
+    expected_salary = models.CharField(max_length=100, blank=True, null=True)
+    preferred_location = models.CharField(max_length=150, blank=True, null=True)
+    preferred_job_type = models.CharField(max_length=20, choices=Vacancy.EMPLOYMENT_TYPES, blank=True, null=True)
+    notice_period = models.CharField(max_length=100, blank=True, null=True)
+    photo = models.FileField(upload_to='therapists/photos/', blank=True, null=True)
+    resume = models.FileField(upload_to='therapists/resumes/', blank=True, null=True)
     is_verified = models.BooleanField(default=False)
     verified_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -303,6 +317,20 @@ class TherapistProfile(models.Model):
 
     def __str__(self):
         return f"{self.user.get_full_name() or self.user.email} (Verified: {self.is_verified})"
+
+
+class TherapistCertificate(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    therapist = models.ForeignKey(TherapistProfile, on_delete=models.CASCADE, related_name='certificates')
+    title = models.CharField(max_length=255)
+    file = models.FileField(upload_to='therapists/certificates/')
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-uploaded_at']
+
+    def __str__(self):
+        return f"{self.title} ({self.therapist.user.email})"
 
 
 class TherapistOTP(models.Model):

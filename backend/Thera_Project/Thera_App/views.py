@@ -14,7 +14,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner, IsVerifiedTherapist
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
@@ -23,7 +23,8 @@ from .serializers import (
     TestimonialSerializer, PartnerCentreSerializer,
     FAQSerializer, BlogArticleSerializer,
     TherapistRegisterSerializer, TherapistVerifyOTPSerializer,
-    TherapistResendOTPSerializer, TherapistLoginSerializer
+    TherapistResendOTPSerializer, TherapistLoginSerializer,
+    TherapistProfileDetailSerializer
 )
 
 # 1. Public Inquiries Create View
@@ -839,15 +840,135 @@ class TherapistDashboardOverviewView(APIView):
 
     def get(self, request, *args, **kwargs):
         profile = request.user.therapist_profile
+        profile_data = TherapistProfileDetailSerializer(profile, context={'request': request}).data
         return Response(
             {
                 "therapist": {
                     **_therapist_user_payload(request.user, profile),
                     "verified_at": profile.verified_at.isoformat() if profile.verified_at else None,
                 },
+                "profile": profile_data,
             },
             status=status.HTTP_200_OK,
         )
+
+
+# 28. Therapist Profile View & Update
+class TherapistProfileDetailView(generics.RetrieveUpdateAPIView):
+    serializer_class = TherapistProfileDetailSerializer
+    permission_classes = [IsVerifiedTherapist]
+
+    def get_object(self):
+        return self.request.user.therapist_profile
+
+
+# 29. Therapist Document Upload / Replace / Remove View
+class TherapistDocumentView(APIView):
+    permission_classes = [IsVerifiedTherapist]
+
+    MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+    ALLOWED_EXTENSIONS = {
+        'photo': ('.jpg', '.jpeg', '.png', '.webp'),
+        'resume': ('.pdf', '.doc', '.docx'),
+        'certificate': ('.pdf', '.jpg', '.jpeg', '.png', '.docx'),
+    }
+
+    def _delete_stored_file(self, file_field):
+        if file_field:
+            storage = file_field.storage
+            name = file_field.name
+            file_field.delete(save=False)
+            if name and storage.exists(name):
+                storage.delete(name)
+
+    def _profile_response(self, profile, request, status_code=status.HTTP_200_OK):
+        serializer = TherapistProfileDetailSerializer(profile, context={'request': request})
+        return Response(serializer.data, status=status_code)
+
+    def post(self, request, *args, **kwargs):
+        profile = request.user.therapist_profile
+        doc_type = (request.data.get('doc_type') or '').strip().lower()
+        uploaded_file = request.FILES.get('file')
+
+        if doc_type not in self.ALLOWED_EXTENSIONS:
+            return Response(
+                {"detail": "Invalid document type. Expected photo, resume, or certificate."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not uploaded_file:
+            return Response(
+                {"detail": "Please attach a file to upload."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ext = os.path.splitext(uploaded_file.name)[1].lower()
+        allowed = self.ALLOWED_EXTENSIONS[doc_type]
+        if ext not in allowed:
+            return Response(
+                {"detail": f"Unsupported file format for {doc_type}. Allowed: {', '.join(allowed)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if uploaded_file.size > self.MAX_FILE_SIZE_BYTES:
+            return Response(
+                {"detail": "File size exceeds the 5 MB maximum limit."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if doc_type == 'photo':
+            self._delete_stored_file(profile.photo)
+            profile.photo = uploaded_file
+            profile.save(update_fields=['photo', 'updated_at'])
+        elif doc_type == 'resume':
+            self._delete_stored_file(profile.resume)
+            profile.resume = uploaded_file
+            profile.save(update_fields=['resume', 'updated_at'])
+        else:
+            cert_id = request.data.get('certificate_id')
+            title = (request.data.get('title') or '').strip() or uploaded_file.name
+            if cert_id:
+                cert = TherapistCertificate.objects.filter(id=cert_id, therapist=profile).first()
+                if not cert:
+                    return Response({"detail": "Certificate not found."}, status=status.HTTP_404_NOT_FOUND)
+                self._delete_stored_file(cert.file)
+                cert.title = title
+                cert.file = uploaded_file
+                cert.save()
+            else:
+                TherapistCertificate.objects.create(
+                    therapist=profile,
+                    title=title,
+                    file=uploaded_file,
+                )
+
+        return self._profile_response(profile, request)
+
+    def delete(self, request, *args, **kwargs):
+        profile = request.user.therapist_profile
+        doc_type = (request.query_params.get('doc_type') or '').strip().lower()
+
+        if doc_type == 'photo':
+            self._delete_stored_file(profile.photo)
+            profile.save(update_fields=['photo', 'updated_at'])
+        elif doc_type == 'resume':
+            self._delete_stored_file(profile.resume)
+            profile.save(update_fields=['resume', 'updated_at'])
+        elif doc_type == 'certificate':
+            cert_id = request.query_params.get('id')
+            cert = TherapistCertificate.objects.filter(id=cert_id, therapist=profile).first()
+            if not cert:
+                return Response({"detail": "Certificate not found."}, status=status.HTTP_404_NOT_FOUND)
+            self._delete_stored_file(cert.file)
+            cert.delete()
+        else:
+            return Response(
+                {"detail": "Invalid document type. Expected photo, resume, or certificate."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return self._profile_response(profile, request)
+
 
 
 
