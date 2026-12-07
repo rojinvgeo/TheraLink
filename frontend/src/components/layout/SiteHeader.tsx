@@ -18,6 +18,7 @@ export function SiteHeader(): ReactNode {
     { name: 'For Organizations', path: '/for-organizations' },
     { name: 'For Families', path: '/for-families' },
     { name: 'For Therapists', path: '/for-therapists' },
+    { name: 'For Referral Partners', path: '/recruitment-partner-plan' },
     { name: 'Vacancies', path: '/vacancies' },
     { name: 'About', path: '/about' },
     { name: 'Contact', path: '/contact' }
@@ -91,7 +92,8 @@ export function SiteHeader(): ReactNode {
               style={({ isActive }) => ({
                 display: 'inline-block',
                 padding: 'var(--space-2) 0',
-                fontSize: '0.9rem',
+                fontSize: '0.875rem',
+                whiteSpace: 'nowrap',
                 textDecoration: 'none',
                 transition: 'all 0.2s ease',
                 ...(isActive ? activeStyle : idleStyle)
@@ -148,7 +150,7 @@ export function SiteHeader(): ReactNode {
               flexDirection: 'column',
               gap: 'var(--space-6)',
               boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.05)',
-              overflow: 'hidden'
+              overflowY: 'auto'
             }}
           >
             <nav style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
@@ -195,7 +197,7 @@ export function SiteHeader(): ReactNode {
 
       {/* Layout media query classes injection helper */}
       <style>{`
-        @media (max-width: 1024px) {
+        @media (max-width: 1180px) {
           .desktop-nav {
             display: none !important;
           }

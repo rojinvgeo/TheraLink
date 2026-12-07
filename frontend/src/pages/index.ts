@@ -17,5 +17,7 @@ export { default as FaqsPage } from './FaqsPage';
 export { default as CareerNetworkPage } from './CareerNetworkPage';
 export { default as BlogListPage } from './BlogListPage';
 export { default as BlogDetailPage } from './BlogDetailPage';
+export { default as PrivacyPolicyPage } from './PrivacyPolicyPage';
+export { default as TermsPage } from './TermsPage';
 
 

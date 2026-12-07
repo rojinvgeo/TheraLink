@@ -20,7 +20,9 @@ import {
   FaqsPage,
   CareerNetworkPage,
   BlogListPage,
-  BlogDetailPage
+  BlogDetailPage,
+  PrivacyPolicyPage,
+  TermsPage
 } from './pages';
 import { Showcase } from './components/ui';
 import { PartnerProtectedRoute } from './components/auth/PartnerProtectedRoute';
@@ -50,6 +52,8 @@ export default function App(): ReactNode {
         } />
         <Route path="/about" element={<PageShell title="About Us"><AboutPage /></PageShell>} />
         <Route path="/contact" element={<PageShell title="Contact & Inquiry"><ContactPage /></PageShell>} />
+        <Route path="/privacy-policy" element={<PageShell title="Privacy Policy"><PrivacyPolicyPage /></PageShell>} />
+        <Route path="/terms-and-conditions" element={<PageShell title="Terms and Conditions"><TermsPage /></PageShell>} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
         <Route path="/showcase" element={<Showcase />} />

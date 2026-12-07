@@ -50,9 +50,19 @@ export function SiteFooter(): ReactNode {
             <Link to="/for-organizations" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Organizations</Link>
             <Link to="/for-families" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Families</Link>
             <Link to="/for-therapists" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Therapists</Link>
+            <Link to="/recruitment-partner-plan" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Referral Partners</Link>
             <Link to="/career-network" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Career Network</Link>
             <Link to="/faqs" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>FAQs</Link>
             <Link to="/blog" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Blog &amp; Articles</Link>
+          </div>
+        </div>
+
+        {/* Legal Column */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <h4 style={{ fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)' }}>Legal</h4>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+            <Link to="/privacy-policy" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Privacy Policy</Link>
+            <Link to="/terms-and-conditions" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Terms and Conditions</Link>
           </div>
         </div>
       </div>
