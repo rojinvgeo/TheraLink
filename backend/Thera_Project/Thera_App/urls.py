@@ -22,7 +22,14 @@ from .views import (
     PartnerCentreListView,
     FAQListView,
     BlogArticleListView,
-    BlogArticleDetailView
+    BlogArticleDetailView,
+    TherapistRegisterView,
+    TherapistVerifyOTPView,
+    TherapistResendOTPView,
+    TherapistLoginView,
+    TherapistLogoutView,
+    TherapistCheckAuthView,
+    TherapistDashboardOverviewView
 )
 
 router = DefaultRouter()
@@ -50,6 +57,13 @@ urlpatterns = [
     path('faqs/', FAQListView.as_view(), name='faq-list'),
     path('blog/', BlogArticleListView.as_view(), name='blog-list'),
     path('blog/<slug:slug>/', BlogArticleDetailView.as_view(), name='blog-detail'),
+    path('therapist/register/', TherapistRegisterView.as_view(), name='therapist-register'),
+    path('therapist/verify-otp/', TherapistVerifyOTPView.as_view(), name='therapist-verify-otp'),
+    path('therapist/resend-otp/', TherapistResendOTPView.as_view(), name='therapist-resend-otp'),
+    path('therapist/login/', TherapistLoginView.as_view(), name='therapist-login'),
+    path('therapist/logout/', TherapistLogoutView.as_view(), name='therapist-logout'),
+    path('therapist/check-auth/', TherapistCheckAuthView.as_view(), name='therapist-check-auth'),
+    path('therapist/dashboard/', TherapistDashboardOverviewView.as_view(), name='therapist-dashboard-overview'),
     path('', include(router.urls)),
 ]
 

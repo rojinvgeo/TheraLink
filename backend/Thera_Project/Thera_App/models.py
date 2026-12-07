@@ -289,5 +289,43 @@ class BlogArticle(models.Model):
         return self.title
 
 
+class TherapistProfile(models.Model):
+    user = models.OneToOneField('auth.User', on_delete=models.CASCADE, related_name='therapist_profile')
+    phone_number = models.CharField(max_length=50)
+    is_verified = models.BooleanField(default=False)
+    verified_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Therapist Profile"
+        verbose_name_plural = "Therapist Profiles"
+
+    def __str__(self):
+        return f"{self.user.get_full_name() or self.user.email} (Verified: {self.is_verified})"
+
+
+class TherapistOTP(models.Model):
+    CHANNEL_CHOICES = [
+        ('email', 'Email'),
+        ('phone', 'Phone'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    therapist = models.ForeignKey(TherapistProfile, on_delete=models.CASCADE, related_name='otps')
+    channel = models.CharField(max_length=10, choices=CHANNEL_CHOICES, default='email')
+    code = models.CharField(max_length=6)
+    expires_at = models.DateTimeField()
+    is_used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"OTP for {self.therapist.user.email} ({self.channel})"
+
+
+
 
 

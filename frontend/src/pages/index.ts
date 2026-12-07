@@ -19,5 +19,7 @@ export { default as BlogListPage } from './BlogListPage';
 export { default as BlogDetailPage } from './BlogDetailPage';
 export { default as PrivacyPolicyPage } from './PrivacyPolicyPage';
 export { default as TermsPage } from './TermsPage';
+export { default as TherapistAuthPage } from './TherapistAuthPage';
+export { default as TherapistDashboardPage } from './TherapistDashboardPage';
 
 

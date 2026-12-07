@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -723,6 +723,137 @@ class ContentAPITests(APITestCase):
         res2 = self.client.post(self.blog_url, {'title': 'T', 'slug': 't', 'category': 'C', 'summary': 'S', 'content': 'B'}, format='json')
         self.assertEqual(res1.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertEqual(res2.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+class TherapistAuthAPITests(APITestCase):
+    def setUp(self):
+        self.register_url = reverse('therapist-register')
+        self.verify_url = reverse('therapist-verify-otp')
+        self.resend_url = reverse('therapist-resend-otp')
+        self.login_url = reverse('therapist-login')
+        self.logout_url = reverse('therapist-logout')
+        self.check_auth_url = reverse('therapist-check-auth')
+        self.dashboard_url = reverse('therapist-dashboard-overview')
+
+    def _register_therapist(self, email='slp.therapist@example.com'):
+        return self.client.post(
+            self.register_url,
+            {
+                'name': 'Kavya Menon',
+                'email': email,
+                'phone_number': '+91 9876543210',
+                'password': 'password123',
+                'confirm_password': 'password123',
+                'otp_channel': 'email',
+            },
+            format='json',
+        )
+
+    def test_register_verify_otp_login_and_logout_flow(self):
+        reg_resp = self._register_therapist()
+        self.assertEqual(reg_resp.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(reg_resp.data['success'])
+        self.assertFalse(reg_resp.data['user']['is_verified'])
+
+        profile = TherapistProfile.objects.get(user__email='slp.therapist@example.com')
+        otp = TherapistOTP.objects.filter(therapist=profile, is_used=False).first()
+        self.assertIsNotNone(otp)
+
+        # Unverified therapist cannot log in yet
+        unverified_login = self.client.post(
+            self.login_url,
+            {'email': 'slp.therapist@example.com', 'password': 'password123'},
+            format='json',
+        )
+        self.assertEqual(unverified_login.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(unverified_login.data['needs_verification'])
+
+        # Invalid OTP rejected
+        bad_otp = self.client.post(
+            self.verify_url,
+            {'email': 'slp.therapist@example.com', 'otp': '000000'},
+            format='json',
+        )
+        self.assertEqual(bad_otp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid OTP succeeds and returns token
+        verify_resp = self.client.post(
+            self.verify_url,
+            {'email': 'slp.therapist@example.com', 'otp': otp.code},
+            format='json',
+        )
+        self.assertEqual(verify_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(verify_resp.data['success'])
+        self.assertTrue(verify_resp.data['user']['is_verified'])
+        self.assertIn('token', verify_resp.data)
+
+        # Dashboard and check-auth accessible with token
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + verify_resp.data['token'])
+        check_resp = self.client.get(self.check_auth_url)
+        self.assertEqual(check_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(check_resp.data['is_verified'])
+
+        dash_resp = self.client.get(self.dashboard_url)
+        self.assertEqual(dash_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(dash_resp.data['therapist']['email'], 'slp.therapist@example.com')
+
+        # Logout revokes token
+        logout_resp = self.client.post(self.logout_url)
+        self.assertEqual(logout_resp.status_code, status.HTTP_200_OK)
+        after_logout = self.client.get(self.dashboard_url)
+        self.assertEqual(after_logout.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Verified login issues new token, invalid password fails
+        self.client.credentials()
+        bad_login = self.client.post(
+            self.login_url,
+            {'email': 'slp.therapist@example.com', 'password': 'wrongpassword'},
+            format='json',
+        )
+        self.assertEqual(bad_login.status_code, status.HTTP_400_BAD_REQUEST)
+
+        good_login = self.client.post(
+            self.login_url,
+            {'email': 'slp.therapist@example.com', 'password': 'password123'},
+            format='json',
+        )
+        self.assertEqual(good_login.status_code, status.HTTP_200_OK)
+        self.assertIn('token', good_login.data)
+
+    def test_expired_otp_rejected_and_resend_issues_new_code(self):
+        from datetime import timedelta
+
+        self._register_therapist('expired.otp@example.com')
+        profile = TherapistProfile.objects.get(user__email='expired.otp@example.com')
+        otp = TherapistOTP.objects.filter(therapist=profile, is_used=False).first()
+        otp.expires_at = timezone.now() - timedelta(minutes=1)
+        otp.save(update_fields=['expires_at'])
+
+        expired_resp = self.client.post(
+            self.verify_url,
+            {'email': 'expired.otp@example.com', 'otp': otp.code},
+            format='json',
+        )
+        self.assertEqual(expired_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        resend_resp = self.client.post(
+            self.resend_url,
+            {'email': 'expired.otp@example.com', 'channel': 'phone'},
+            format='json',
+        )
+        self.assertEqual(resend_resp.status_code, status.HTTP_200_OK)
+
+        fresh_otp = TherapistOTP.objects.filter(therapist=profile, is_used=False).first()
+        self.assertIsNotNone(fresh_otp)
+        self.assertEqual(fresh_otp.channel, 'phone')
+
+        verify_resp = self.client.post(
+            self.verify_url,
+            {'email': 'expired.otp@example.com', 'otp': fresh_otp.code},
+            format='json',
+        )
+        self.assertEqual(verify_resp.status_code, status.HTTP_200_OK)
+
 
 
 

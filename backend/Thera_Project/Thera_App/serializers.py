@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -203,6 +203,65 @@ class BlogArticleSerializer(serializers.ModelSerializer):
     class Meta:
         model = BlogArticle
         fields = ['id', 'title', 'slug', 'category', 'summary', 'content', 'published_at', 'created_at']
+
+
+class TherapistRegisterSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=255)
+    email = serializers.EmailField()
+    phone_number = serializers.CharField(max_length=50)
+    password = serializers.CharField(write_only=True, min_length=6)
+    confirm_password = serializers.CharField(write_only=True)
+    otp_channel = serializers.ChoiceField(choices=['email', 'phone'], default='email', required=False)
+
+    def validate_email(self, value):
+        if User.objects.filter(email__iexact=value.strip()).exists():
+            raise serializers.ValidationError("A user with this email address already exists.")
+        return value.strip().lower()
+
+    def validate(self, data):
+        if data['password'] != data['confirm_password']:
+            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        return data
+
+    def create(self, validated_data):
+        name = validated_data['name'].strip()
+        email = validated_data['email']
+        password = validated_data['password']
+        phone_number = validated_data['phone_number'].strip()
+
+        name_parts = name.split(' ', 1)
+        first_name = name_parts[0]
+        last_name = name_parts[1] if len(name_parts) > 1 else ''
+
+        user = User.objects.create_user(
+            username=email,
+            email=email,
+            password=password,
+            first_name=first_name,
+            last_name=last_name,
+        )
+        TherapistProfile.objects.create(
+            user=user,
+            phone_number=phone_number,
+            is_verified=False,
+        )
+        return user
+
+
+class TherapistVerifyOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(min_length=4, max_length=6)
+
+
+class TherapistResendOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    channel = serializers.ChoiceField(choices=['email', 'phone'], default='email', required=False)
+
+
+class TherapistLoginSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+
 
 
 

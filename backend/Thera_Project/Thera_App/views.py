@@ -13,15 +13,17 @@ from rest_framework.views import APIView
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
-from .permissions import IsSubscribedPartner
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle
+from .permissions import IsSubscribedPartner, IsVerifiedTherapist
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
     PaymentVerifySerializer, PaymentRetrySerializer,
     CandidateSerializer, CandidateRequestSerializer, PartnerProfileUpdateSerializer,
     TestimonialSerializer, PartnerCentreSerializer,
-    FAQSerializer, BlogArticleSerializer
+    FAQSerializer, BlogArticleSerializer,
+    TherapistRegisterSerializer, TherapistVerifyOTPSerializer,
+    TherapistResendOTPSerializer, TherapistLoginSerializer
 )
 
 # 1. Public Inquiries Create View
@@ -589,5 +591,263 @@ class BlogArticleDetailView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         return _published_blog_queryset()
+
+
+def _issue_therapist_otp(profile, channel='email'):
+    import secrets
+    from datetime import timedelta
+    from django.core.mail import send_mail
+
+    TherapistOTP.objects.filter(therapist=profile, is_used=False).update(is_used=True)
+    code = f"{secrets.randbelow(900000) + 100000}"
+    otp = TherapistOTP.objects.create(
+        therapist=profile,
+        channel=channel,
+        code=code,
+        expires_at=timezone.now() + timedelta(minutes=10),
+    )
+    if channel == 'email':
+        send_mail(
+            subject='Your TheraLink Therapist Verification Code',
+            message=f'Your TheraLink verification code is {code}. It expires in 10 minutes.',
+            from_email='noreply@theralink.local',
+            recipient_list=[profile.user.email],
+            fail_silently=True,
+        )
+    return otp
+
+
+def _therapist_user_payload(user, profile):
+    return {
+        "id": user.id,
+        "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "name": f"{user.first_name} {user.last_name}".strip() or user.email,
+        "phone_number": profile.phone_number,
+        "is_verified": profile.is_verified,
+    }
+
+
+# 21. Therapist Registration View
+class TherapistRegisterView(generics.CreateAPIView):
+    serializer_class = TherapistRegisterSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        channel = serializer.validated_data.get('otp_channel', 'email')
+        user = serializer.save()
+        profile = user.therapist_profile
+        otp = _issue_therapist_otp(profile, channel=channel)
+
+        payload = {
+            "success": True,
+            "message": f"Account created. Verification OTP sent via {channel}.",
+            "otp_channel": channel,
+            "user": _therapist_user_payload(user, profile),
+        }
+        if settings.DEBUG:
+            payload["debug_otp"] = otp.code
+        return Response(payload, status=status.HTTP_201_CREATED)
+
+
+# 22. Therapist OTP Verification View
+class TherapistVerifyOTPView(generics.GenericAPIView):
+    serializer_class = TherapistVerifyOTPSerializer
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        email = serializer.validated_data['email'].strip().lower()
+        code = serializer.validated_data['otp'].strip()
+
+        try:
+            user = User.objects.get(email__iexact=email)
+            profile = user.therapist_profile
+        except (User.DoesNotExist, TherapistProfile.DoesNotExist):
+            return Response(
+                {"success": False, "message": "No therapist account found for this email."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        otp_obj = TherapistOTP.objects.filter(
+            therapist=profile, is_used=False, code=code
+        ).order_by('-created_at').first()
+
+        if not otp_obj:
+            return Response(
+                {"success": False, "message": "Invalid verification OTP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if otp_obj.expires_at < timezone.now():
+            return Response(
+                {"success": False, "message": "Verification OTP has expired. Please request a new code."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        otp_obj.is_used = True
+        otp_obj.save(update_fields=['is_used'])
+
+        profile.is_verified = True
+        profile.verified_at = timezone.now()
+        profile.save(update_fields=['is_verified', 'verified_at'])
+
+        from rest_framework.authtoken.models import Token
+        token, _ = Token.objects.get_or_create(user=user)
+
+        return Response(
+            {
+                "success": True,
+                "message": "Account verified successfully.",
+                "token": token.key,
+                "user": _therapist_user_payload(user, profile),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+# 23. Therapist Resend OTP View
+class TherapistResendOTPView(generics.GenericAPIView):
+    serializer_class = TherapistResendOTPSerializer
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        email = serializer.validated_data['email'].strip().lower()
+        channel = serializer.validated_data.get('channel', 'email')
+
+        try:
+            user = User.objects.get(email__iexact=email)
+            profile = user.therapist_profile
+        except (User.DoesNotExist, TherapistProfile.DoesNotExist):
+            return Response(
+                {"success": False, "message": "No therapist account found for this email."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if profile.is_verified:
+            return Response(
+                {"success": True, "already_verified": True, "message": "Account is already verified."},
+                status=status.HTTP_200_OK,
+            )
+
+        otp = _issue_therapist_otp(profile, channel=channel)
+        payload = {
+            "success": True,
+            "message": f"A new verification OTP has been sent via {channel}.",
+        }
+        if settings.DEBUG:
+            payload["debug_otp"] = otp.code
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+# 24. Therapist Login View
+class TherapistLoginView(generics.GenericAPIView):
+    serializer_class = TherapistLoginSerializer
+
+    def post(self, request, *args, **kwargs):
+        from django.contrib.auth import authenticate
+        from rest_framework.authtoken.models import Token
+
+        serializer = self.get_serializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        email = serializer.validated_data['email'].strip().lower()
+        password = serializer.validated_data['password']
+
+        user = authenticate(username=email, password=password)
+        if not user:
+            return Response(
+                {"non_field_errors": ["Invalid email or password."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            profile = user.therapist_profile
+        except TherapistProfile.DoesNotExist:
+            return Response(
+                {"non_field_errors": ["No therapist account is linked to these credentials."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not profile.is_verified:
+            return Response(
+                {
+                    "success": False,
+                    "needs_verification": True,
+                    "email": user.email,
+                    "message": "Please verify your account with the OTP sent to you before signing in.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        token, _ = Token.objects.get_or_create(user=user)
+        return Response(
+            {
+                "success": True,
+                "token": token.key,
+                "user": _therapist_user_payload(user, profile),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+# 25. Therapist Logout View
+class TherapistLogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        from rest_framework.authtoken.models import Token
+        Token.objects.filter(user=request.user).delete()
+        return Response({"success": True, "message": "Signed out successfully."}, status=status.HTTP_200_OK)
+
+
+# 26. Therapist Auth Check View
+class TherapistCheckAuthView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        try:
+            profile = request.user.therapist_profile
+            return Response(
+                {
+                    "success": True,
+                    "is_verified": profile.is_verified,
+                    "user": _therapist_user_payload(request.user, profile),
+                },
+                status=status.HTTP_200_OK,
+            )
+        except TherapistProfile.DoesNotExist:
+            return Response(
+                {"success": False, "is_verified": False, "message": "User does not have a therapist profile."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+
+# 27. Therapist Dashboard Overview View
+class TherapistDashboardOverviewView(APIView):
+    permission_classes = [IsVerifiedTherapist]
+
+    def get(self, request, *args, **kwargs):
+        profile = request.user.therapist_profile
+        return Response(
+            {
+                "therapist": {
+                    **_therapist_user_payload(request.user, profile),
+                    "verified_at": profile.verified_at.isoformat() if profile.verified_at else None,
+                },
+            },
+            status=status.HTTP_200_OK,
+        )
+
 
 

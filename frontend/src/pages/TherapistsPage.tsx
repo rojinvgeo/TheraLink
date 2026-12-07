@@ -65,9 +65,16 @@ export default function TherapistsPage(): ReactNode {
             size="lg"
             icon={<ArrowRight size={18} />}
             iconPosition="right"
-            onClick={() => navigate('/contact?type=therapist')}
+            onClick={() => navigate('/therapist/register')}
           >
-            Join the Talent Pool
+            Create Therapist Account
+          </Button>
+          <Button 
+            variant="outline" 
+            size="lg"
+            onClick={() => navigate('/therapist/login')}
+          >
+            Therapist Sign In
           </Button>
           <Button 
             variant="outline" 
@@ -75,6 +82,13 @@ export default function TherapistsPage(): ReactNode {
             onClick={() => navigate('/vacancies')}
           >
             View Open Vacancies
+          </Button>
+          <Button 
+            variant="text" 
+            size="lg"
+            onClick={() => navigate('/contact?type=therapist')}
+          >
+            Join the Talent Pool
           </Button>
         </div>
       </section>
