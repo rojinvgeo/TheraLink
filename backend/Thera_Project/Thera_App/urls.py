@@ -31,7 +31,9 @@ from .views import (
     TherapistCheckAuthView,
     TherapistDashboardOverviewView,
     TherapistProfileDetailView,
-    TherapistDocumentView
+    TherapistDocumentView,
+    AdminTherapistListView,
+    AdminTherapistVerifyView
 )
 
 router = DefaultRouter()
@@ -68,6 +70,8 @@ urlpatterns = [
     path('therapist/dashboard/', TherapistDashboardOverviewView.as_view(), name='therapist-dashboard-overview'),
     path('therapist/profile/', TherapistProfileDetailView.as_view(), name='therapist-profile-detail'),
     path('therapist/documents/', TherapistDocumentView.as_view(), name='therapist-documents'),
+    path('admin/therapists/', AdminTherapistListView.as_view(), name='admin-therapist-list'),
+    path('admin/therapists/<int:pk>/', AdminTherapistVerifyView.as_view(), name='admin-therapist-verify'),
     path('', include(router.urls)),
 ]
 

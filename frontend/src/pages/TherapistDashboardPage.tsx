@@ -1,11 +1,25 @@
 import type { ReactNode } from 'react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UserCheck, ShieldCheck, LogOut, Briefcase, Users, Mail, Phone, RefreshCw } from 'lucide-react';
+import { UserCheck, ShieldCheck, LogOut, Briefcase, Users, Mail, Phone, RefreshCw, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Card, Button, Badge, Alert } from '../components/ui';
 import { getTherapistDashboard, logoutTherapist } from '../api/therapists';
-import type { TherapistUser, TherapistProfileData } from '../api/therapists';
+import type { TherapistUser, TherapistProfileData, TherapistVerificationStatus } from '../api/therapists';
 import { TherapistProfileEditor } from '../features/therapist/TherapistProfileEditor';
+
+function getVerificationBadgeMeta(status: TherapistVerificationStatus) {
+  switch (status) {
+    case 'verified':
+      return { label: 'Verified', variant: 'teal' as const, icon: <ShieldCheck size={12} /> };
+    case 'rejected':
+      return { label: 'Rejected', variant: 'orange' as const, icon: <AlertTriangle size={12} /> };
+    case 'unverified':
+      return { label: 'Unverified', variant: 'purple' as const, icon: <Clock size={12} /> };
+    case 'pending':
+    default:
+      return { label: 'Pending Verification', variant: 'orange' as const, icon: <Clock size={12} /> };
+  }
+}
 
 export default function TherapistDashboardPage(): ReactNode {
   const navigate = useNavigate();
@@ -151,10 +165,81 @@ export default function TherapistDashboardPage(): ReactNode {
             </div>
 
             {profile && (
-              <TherapistProfileEditor
-                profile={profile}
-                onProfileChange={handleProfileUpdate}
-              />
+              <>
+                <Card className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col gap-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-lg font-bold text-slate-900">
+                        Profile Completion &amp; Credential Verification
+                      </h2>
+                      <p className="text-sm text-slate-600">
+                        Complete all sections so partner centres can review your full clinical profile.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      {(() => {
+                        const meta = getVerificationBadgeMeta(profile.verification_status || 'pending');
+                        return (
+                          <Badge variant={meta.variant} icon={meta.icon}>
+                            {meta.label}
+                          </Badge>
+                        );
+                      })()}
+                      <span className="text-sm font-bold text-slate-900">
+                        {profile.completion_percentage ?? 0}% Complete
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    className="w-full h-3 bg-slate-100 rounded-full overflow-hidden"
+                    role="progressbar"
+                    aria-label="Profile completion"
+                    aria-valuenow={profile.completion_percentage ?? 0}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className="h-full bg-accent-purple transition-all duration-300 rounded-full"
+                      style={{ width: `${profile.completion_percentage ?? 0}%` }}
+                    />
+                  </div>
+
+                  {profile.verification_notes && (
+                    <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                      Reviewer Note: {profile.verification_notes}
+                    </p>
+                  )}
+
+                  {profile.missing_fields && profile.missing_fields.length > 0 ? (
+                    <div className="flex flex-col gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        Missing Items ({profile.missing_fields.length})
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {profile.missing_fields.map((item) => (
+                          <span
+                            key={item}
+                            className="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                          >
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-xs font-semibold text-accent-teal inline-flex items-center gap-1.5">
+                      <CheckCircle2 size={15} />
+                      <span>All profile sections and documents are complete.</span>
+                    </div>
+                  )}
+                </Card>
+
+                <TherapistProfileEditor
+                  profile={profile}
+                  onProfileChange={handleProfileUpdate}
+                />
+              </>
             )}
           </>
         ) : null}

@@ -24,7 +24,7 @@ from .serializers import (
     FAQSerializer, BlogArticleSerializer,
     TherapistRegisterSerializer, TherapistVerifyOTPSerializer,
     TherapistResendOTPSerializer, TherapistLoginSerializer,
-    TherapistProfileDetailSerializer
+    TherapistProfileDetailSerializer, TherapistAdminSerializer
 )
 
 # 1. Public Inquiries Create View
@@ -627,6 +627,7 @@ def _therapist_user_payload(user, profile):
         "name": f"{user.first_name} {user.last_name}".strip() or user.email,
         "phone_number": profile.phone_number,
         "is_verified": profile.is_verified,
+        "verification_status": profile.verification_status,
     }
 
 
@@ -697,7 +698,11 @@ class TherapistVerifyOTPView(generics.GenericAPIView):
 
         profile.is_verified = True
         profile.verified_at = timezone.now()
-        profile.save(update_fields=['is_verified', 'verified_at'])
+        update_fields = ['is_verified', 'verified_at']
+        if profile.verification_status == 'unverified':
+            profile.verification_status = 'pending'
+            update_fields.append('verification_status')
+        profile.save(update_fields=update_fields)
 
         from rest_framework.authtoken.models import Token
         token, _ = Token.objects.get_or_create(user=user)
@@ -968,6 +973,35 @@ class TherapistDocumentView(APIView):
             )
 
         return self._profile_response(profile, request)
+
+
+# 30. Staff Therapist List & Verification Views
+class AdminTherapistListView(generics.ListAPIView):
+    queryset = TherapistProfile.objects.select_related('user').order_by('-created_at')
+    serializer_class = TherapistAdminSerializer
+    permission_classes = [IsAdminUser]
+
+
+class AdminTherapistVerifyView(generics.UpdateAPIView):
+    queryset = TherapistProfile.objects.select_related('user')
+    serializer_class = TherapistAdminSerializer
+    permission_classes = [IsAdminUser]
+    http_method_names = ['patch', 'head', 'options']
+
+
+# 30. Staff Therapist List & Verification Views
+class AdminTherapistListView(generics.ListAPIView):
+    queryset = TherapistProfile.objects.select_related('user').order_by('-created_at')
+    serializer_class = TherapistAdminSerializer
+    permission_classes = [IsAdminUser]
+
+
+class AdminTherapistVerifyView(generics.UpdateAPIView):
+    queryset = TherapistProfile.objects.select_related('user')
+    serializer_class = TherapistAdminSerializer
+    permission_classes = [IsAdminUser]
+    http_method_names = ['patch', 'head', 'options']
+
 
 
 

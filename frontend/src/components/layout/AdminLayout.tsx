@@ -10,13 +10,14 @@ import {
   X, 
   Shield,
   User,
-  Users
+  Users,
+  UserCheck
 } from 'lucide-react';
 
 export interface AdminLayoutProps {
   children: ReactNode;
-  activeTab: 'inquiries' | 'vacancies' | 'partners';
-  setActiveTab: (tab: 'inquiries' | 'vacancies' | 'partners') => void;
+  activeTab: 'inquiries' | 'vacancies' | 'partners' | 'therapists';
+  setActiveTab: (tab: 'inquiries' | 'vacancies' | 'partners' | 'therapists') => void;
 }
 
 export function AdminLayout({ children, activeTab, setActiveTab }: AdminLayoutProps): ReactNode {
@@ -61,9 +62,14 @@ export function AdminLayout({ children, activeTab, setActiveTab }: AdminLayoutPr
       label: 'Partners',
       icon: <Users size={20} />,
     },
+    {
+      id: 'therapists' as const,
+      label: 'Therapists',
+      icon: <UserCheck size={20} />,
+    },
   ];
 
-  const handleNavClick = (tabId: 'inquiries' | 'vacancies' | 'partners') => {
+  const handleNavClick = (tabId: 'inquiries' | 'vacancies' | 'partners' | 'therapists') => {
     setActiveTab(tabId);
     setMobileMenuOpen(false);
   };
@@ -395,7 +401,13 @@ export function AdminLayout({ children, activeTab, setActiveTab }: AdminLayoutPr
               fontWeight: 700,
               color: 'var(--color-text-primary, #0f172a)',
             }}>
-              {activeTab === 'inquiries' ? 'Inquiries Management' : 'Vacancies Publisher'}
+              {activeTab === 'inquiries'
+                ? 'Inquiries Management'
+                : activeTab === 'vacancies'
+                ? 'Vacancies Publisher'
+                : activeTab === 'partners'
+                ? 'Partners Directory'
+                : 'Therapist Verification'}
             </h1>
           </div>
 

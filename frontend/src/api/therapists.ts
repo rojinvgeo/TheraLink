@@ -1,5 +1,7 @@
 import { apiRequest } from './client';
 
+export type TherapistVerificationStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
+
 export interface TherapistUser {
   id: number;
   email: string;
@@ -8,6 +10,7 @@ export interface TherapistUser {
   name: string;
   phone_number: string;
   is_verified: boolean;
+  verification_status?: TherapistVerificationStatus;
   verified_at?: string | null;
 }
 
@@ -76,6 +79,10 @@ export interface TherapistProfileData {
   resume_url: string | null;
   resume_name: string | null;
   certificates: TherapistCertificateItem[];
+  completion_percentage: number;
+  missing_fields: string[];
+  verification_status: TherapistVerificationStatus;
+  verification_notes?: string | null;
   is_verified: boolean;
   verified_at: string | null;
 }
@@ -141,6 +148,36 @@ export async function deleteTherapistDocument(
   if (id) params.set('id', id);
   return apiRequest<TherapistProfileData>(`/therapist/documents/?${params.toString()}`, {
     method: 'DELETE',
+  });
+}
+
+export interface TherapistAdminItem {
+  id: number;
+  name: string;
+  email: string;
+  phone_number: string;
+  qualifications: string | null;
+  specialisations: string | null;
+  license_number: string | null;
+  completion_percentage: number;
+  certificates_count: number;
+  verification_status: TherapistVerificationStatus;
+  verification_notes: string | null;
+  is_verified: boolean;
+  created_at: string;
+}
+
+export async function getAdminTherapists(): Promise<TherapistAdminItem[]> {
+  return apiRequest<TherapistAdminItem[]>('/admin/therapists/', { method: 'GET' });
+}
+
+export async function updateAdminTherapistVerification(
+  id: number,
+  updates: { verification_status: TherapistVerificationStatus; verification_notes?: string }
+): Promise<TherapistAdminItem> {
+  return apiRequest<TherapistAdminItem>(`/admin/therapists/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
   });
 }
 

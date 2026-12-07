@@ -11,14 +11,17 @@ import type { Vacancy } from '../features/vacancies/vacancyTypes';
 import { getVacancies, createVacancy, updateVacancy } from '../api/vacancies';
 import type { PartnerDetail } from '../api/partners';
 import { getAdminPartners } from '../api/partners';
+import type { TherapistAdminItem, TherapistVerificationStatus } from '../api/therapists';
+import { getAdminTherapists, updateAdminTherapistVerification } from '../api/therapists';
 import { Search, Globe, Phone, Mail, Calendar, Building, ExternalLink, Users } from 'lucide-react';
 
 export default function AdminDashboardPage(): ReactNode {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'inquiries' | 'vacancies' | 'partners'>('inquiries');
+  const [activeTab, setActiveTab] = useState<'inquiries' | 'vacancies' | 'partners' | 'therapists'>('inquiries');
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [vacancies, setVacancies] = useState<Vacancy[]>([]);
   const [partners, setPartners] = useState<PartnerDetail[]>([]);
+  const [therapists, setTherapists] = useState<TherapistAdminItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedInquiryId, setSelectedInquiryId] = useState<string | null>(null);
 
@@ -40,6 +43,12 @@ export default function AdminDashboardPage(): ReactNode {
       .catch(err => console.error('Failed to load partners:', err));
   };
 
+  const loadTherapists = () => {
+    getAdminTherapists()
+      .then(setTherapists)
+      .catch(err => console.error('Failed to load therapists:', err));
+  };
+
   useEffect(() => {
     document.title = 'Dashboard | TheraLink Admin';
 
@@ -50,8 +59,17 @@ export default function AdminDashboardPage(): ReactNode {
       loadInquiries();
       loadVacancies();
       loadPartners();
+      loadTherapists();
     }
   }, [navigate]);
+
+  const handleTherapistStatusChange = (id: number, status: TherapistVerificationStatus) => {
+    updateAdminTherapistVerification(id, { verification_status: status })
+      .then((updated) => {
+        setTherapists((prev) => prev.map((t) => (t.id === id ? updated : t)));
+      })
+      .catch((err) => console.error('Failed to update therapist status:', err));
+  };
 
   const handleSelectInquiry = (inquiry: Inquiry) => {
     setSelectedInquiryId(inquiry.id);
@@ -138,7 +156,7 @@ export default function AdminDashboardPage(): ReactNode {
           onCreateVacancy={handleCreateVacancy}
           onUpdateVacancy={handleUpdateVacancy}
         />
-      ) : (
+      ) : activeTab === 'partners' ? (
         /* PARTNERS DASHBOARD PANEL */
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           {/* Header Panel */}
@@ -338,6 +356,79 @@ export default function AdminDashboardPage(): ReactNode {
                         </div>
                       </td>
                     </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+          <div>
+            <h2 style={{ fontSize: '1.75rem', fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-text-primary, #0f172a)' }}>
+              Registered Therapists
+            </h2>
+            <p style={{ color: 'var(--color-text-secondary, #64748b)', fontSize: '0.95rem' }}>
+              Review therapist profile completion and verify clinical credentials.
+            </p>
+          </div>
+
+          <div style={{ backgroundColor: 'var(--color-canvas-base, #ffffff)', borderRadius: '16px', border: '1px solid var(--color-border-base, #e2e8f0)', boxShadow: 'var(--shadow-md)', overflow: 'hidden' }}>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--color-border-base, #e2e8f0)', backgroundColor: 'var(--color-canvas-alt, #f8fafc)', color: 'var(--color-text-secondary, #475569)', fontWeight: 600, textTransform: 'uppercase', fontSize: '0.75rem' }}>
+                    <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Therapist</th>
+                    <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Credentials</th>
+                    <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Completion</th>
+                    <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Status</th>
+                    <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {therapists.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ padding: 'var(--space-10)', textAlign: 'center', color: 'var(--color-text-muted, #94a3b8)' }}>
+                        No registered therapists found.
+                      </td>
+                    </tr>
+                  ) : (
+                    therapists.map((t) => (
+                      <tr key={t.id} style={{ borderBottom: '1px solid var(--color-border-base, #f1f5f9)' }}>
+                        <td style={{ padding: 'var(--space-4) var(--space-6)' }}>
+                          <div style={{ fontWeight: 600 }}>{t.name}</div>
+                          <div style={{ fontSize: '0.8rem', color: '#64748b' }}>{t.email}</div>
+                        </td>
+                        <td style={{ padding: 'var(--space-4) var(--space-6)', fontSize: '0.85rem', color: '#475569' }}>
+                          <div>{t.qualifications || '—'}</div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>License: {t.license_number || '—'}</div>
+                        </td>
+                        <td style={{ padding: 'var(--space-4) var(--space-6)', fontWeight: 600 }}>
+                          {t.completion_percentage}%
+                        </td>
+                        <td style={{ padding: 'var(--space-4) var(--space-6)', textTransform: 'capitalize', fontWeight: 600 }}>
+                          {t.verification_status}
+                        </td>
+                        <td style={{ padding: 'var(--space-4) var(--space-6)' }}>
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleTherapistStatusChange(t.id, 'verified')}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0d9488', backgroundColor: '#f0fdfa', color: '#0f766e', cursor: 'pointer' }}
+                            >
+                              Verify
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleTherapistStatusChange(t.id, 'rejected')}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #dc2626', backgroundColor: '#fef2f2', color: '#b91c1c', cursor: 'pointer' }}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>

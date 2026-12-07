@@ -290,6 +290,13 @@ class BlogArticle(models.Model):
 
 
 class TherapistProfile(models.Model):
+    VERIFICATION_STATUS_CHOICES = [
+        ('unverified', 'Unverified'),
+        ('pending', 'Pending Verification'),
+        ('verified', 'Verified'),
+        ('rejected', 'Rejected'),
+    ]
+
     user = models.OneToOneField('auth.User', on_delete=models.CASCADE, related_name='therapist_profile')
     phone_number = models.CharField(max_length=50)
     location = models.CharField(max_length=150, blank=True, null=True)
@@ -306,6 +313,12 @@ class TherapistProfile(models.Model):
     notice_period = models.CharField(max_length=100, blank=True, null=True)
     photo = models.FileField(upload_to='therapists/photos/', blank=True, null=True)
     resume = models.FileField(upload_to='therapists/resumes/', blank=True, null=True)
+    verification_status = models.CharField(
+        max_length=20,
+        choices=VERIFICATION_STATUS_CHOICES,
+        default='pending',
+    )
+    verification_notes = models.TextField(blank=True, null=True)
     is_verified = models.BooleanField(default=False)
     verified_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)

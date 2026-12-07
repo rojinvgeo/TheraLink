@@ -106,7 +106,8 @@ class BlogArticleAdmin(admin.ModelAdmin):
 
 @admin.register(TherapistProfile)
 class TherapistProfileAdmin(admin.ModelAdmin):
-    list_display = ('user', 'phone_number', 'is_verified', 'verified_at', 'created_at')
-    list_filter = ('is_verified', 'created_at')
-    search_fields = ('user__email', 'user__first_name', 'user__last_name', 'phone_number')
+    list_display = ('user', 'phone_number', 'is_verified', 'verification_status', 'verified_at', 'created_at')
+    list_filter = ('is_verified', 'verification_status', 'created_at')
+    list_editable = ('verification_status',)
+    search_fields = ('user__email', 'user__first_name', 'user__last_name', 'phone_number', 'license_number')
 

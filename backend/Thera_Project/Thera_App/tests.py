@@ -988,6 +988,89 @@ class TherapistProfileAndUploadAPITests(APITestCase):
         resp = self.client.get(self.profile_url)
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_profile_completion_percentage_and_admin_verification_status(self):
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        # Initially only Name & Phone -> 1/12 = 8%
+        init_resp = self.client.get(self.profile_url)
+        self.assertEqual(init_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(init_resp.data['completion_percentage'], 8)
+        self.assertEqual(len(init_resp.data['missing_fields']), 11)
+        self.assertEqual(init_resp.data['verification_status'], 'pending')
+
+        # Therapist cannot self-verify
+        self.client.patch(self.profile_url, {'verification_status': 'verified'}, format='json')
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.verification_status, 'pending')
+
+        # Fill all profile text/preference fields -> 9/12 = 75%
+        full_patch = self.client.patch(
+            self.profile_url,
+            {
+                'location': 'Bengaluru',
+                'qualifications': 'MASLP',
+                'specialisations': 'Speech Therapy',
+                'experience_years': 4,
+                'license_number': 'RCI-999',
+                'expected_salary': '8 LPA',
+                'preferred_location': 'Bengaluru',
+                'preferred_job_type': 'full_time',
+                'notice_period': '30 days',
+            },
+            format='json',
+        )
+        self.assertEqual(full_patch.data['completion_percentage'], 75)
+        self.assertEqual(
+            full_patch.data['missing_fields'],
+            ['Profile Photo', 'Resume', 'Qualification Certificate'],
+        )
+
+        # Upload all 3 documents -> 12/12 = 100%, then remove resume -> 11/12 = 92%
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            with override_settings(MEDIA_ROOT=tmp_dir):
+                self.client.post(
+                    self.docs_url,
+                    {'doc_type': 'photo', 'file': SimpleUploadedFile('p.png', b'png', content_type='image/png')},
+                    format='multipart',
+                )
+                self.client.post(
+                    self.docs_url,
+                    {'doc_type': 'resume', 'file': SimpleUploadedFile('r.pdf', b'pdf', content_type='application/pdf')},
+                    format='multipart',
+                )
+                complete_resp = self.client.post(
+                    self.docs_url,
+                    {'doc_type': 'certificate', 'title': 'RCI', 'file': SimpleUploadedFile('c.pdf', b'pdf', content_type='application/pdf')},
+                    format='multipart',
+                )
+                self.assertEqual(complete_resp.data['completion_percentage'], 100)
+                self.assertEqual(complete_resp.data['missing_fields'], [])
+
+                removed_resp = self.client.delete(f"{self.docs_url}?doc_type=resume")
+                self.assertEqual(removed_resp.data['completion_percentage'], 92)
+                self.assertIn('Resume', removed_resp.data['missing_fields'])
+
+        # Admin verifies therapist credentials
+        staff = User.objects.create_superuser('staff_verifier', 'staff@example.com', 'staff123')
+        staff_token = Token.objects.create(user=staff)
+        admin_client = self.client_class()
+        admin_client.credentials(HTTP_AUTHORIZATION='Token ' + staff_token.key)
+
+        verify_url = reverse('admin-therapist-verify', kwargs={'pk': self.profile.pk})
+        admin_resp = admin_client.patch(
+            verify_url,
+            {'verification_status': 'verified', 'verification_notes': 'RCI license confirmed.'},
+            format='json',
+        )
+        self.assertEqual(admin_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(admin_resp.data['verification_status'], 'verified')
+
+        therapist_after = self.client.get(self.profile_url)
+        self.assertEqual(therapist_after.data['verification_status'], 'verified')
+        self.assertEqual(therapist_after.data['verification_notes'], 'RCI license confirmed.')
+
 
 
 

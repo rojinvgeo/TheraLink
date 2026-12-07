@@ -244,6 +244,7 @@ class TherapistRegisterSerializer(serializers.Serializer):
             user=user,
             phone_number=phone_number,
             is_verified=False,
+            verification_status='unverified',
         )
         return user
 
@@ -283,6 +284,28 @@ class TherapistCertificateSerializer(serializers.ModelSerializer):
         return os.path.basename(obj.file.name) if obj.file else None
 
 
+def calculate_therapist_completion(profile):
+    user = profile.user
+    checks = [
+        ('Name & Phone', bool((user.first_name or '').strip()) and bool((profile.phone_number or '').strip())),
+        ('Current Location', bool((profile.location or '').strip())),
+        ('Qualifications', bool((profile.qualifications or '').strip())),
+        ('Specialisations', bool((profile.specialisations or '').strip())),
+        ('Clinical Experience', (profile.experience_years or 0) > 0 or bool((profile.experience_details or '').strip())),
+        ('License / Registration Number', bool((profile.license_number or '').strip())),
+        ('Expected Salary', bool((profile.expected_salary or '').strip())),
+        ('Preferred Location & Job Type', bool((profile.preferred_location or '').strip()) and bool((profile.preferred_job_type or '').strip())),
+        ('Notice Period', bool((profile.notice_period or '').strip())),
+        ('Profile Photo', bool(profile.photo)),
+        ('Resume', bool(profile.resume)),
+        ('Qualification Certificate', profile.certificates.exists()),
+    ]
+    completed = sum(1 for _, ok in checks if ok)
+    missing = [label for label, ok in checks if not ok]
+    percentage = round((completed * 100) / len(checks))
+    return percentage, missing
+
+
 class TherapistProfileDetailSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(source='user.first_name', max_length=150, required=False, allow_blank=True)
     last_name = serializers.CharField(source='user.last_name', max_length=150, required=False, allow_blank=True)
@@ -292,6 +315,8 @@ class TherapistProfileDetailSerializer(serializers.ModelSerializer):
     resume_url = serializers.SerializerMethodField()
     resume_name = serializers.SerializerMethodField()
     certificates = TherapistCertificateSerializer(many=True, read_only=True)
+    completion_percentage = serializers.SerializerMethodField()
+    missing_fields = serializers.SerializerMethodField()
 
     class Meta:
         model = TherapistProfile
@@ -302,9 +327,23 @@ class TherapistProfileDetailSerializer(serializers.ModelSerializer):
             'current_employment', 'expected_salary', 'preferred_location',
             'preferred_job_type', 'notice_period',
             'photo_url', 'photo_name', 'resume_url', 'resume_name',
-            'certificates', 'is_verified', 'verified_at',
+            'certificates', 'completion_percentage', 'missing_fields',
+            'verification_status', 'verification_notes',
+            'is_verified', 'verified_at',
         ]
-        read_only_fields = ['email', 'is_verified', 'verified_at']
+        read_only_fields = [
+            'email', 'completion_percentage', 'missing_fields',
+            'verification_status', 'verification_notes',
+            'is_verified', 'verified_at',
+        ]
+
+    def get_completion_percentage(self, obj):
+        pct, _ = calculate_therapist_completion(obj)
+        return pct
+
+    def get_missing_fields(self, obj):
+        _, missing = calculate_therapist_completion(obj)
+        return missing
 
     def _build_file_url(self, field):
         if not field:
@@ -342,6 +381,38 @@ class TherapistProfileDetailSerializer(serializers.ModelSerializer):
             setattr(instance, attr, value)
         instance.save()
         return instance
+
+
+class TherapistAdminSerializer(serializers.ModelSerializer):
+    name = serializers.SerializerMethodField()
+    email = serializers.EmailField(source='user.email', read_only=True)
+    completion_percentage = serializers.SerializerMethodField()
+    certificates_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TherapistProfile
+        fields = [
+            'id', 'name', 'email', 'phone_number', 'qualifications',
+            'specialisations', 'license_number', 'completion_percentage',
+            'certificates_count', 'verification_status', 'verification_notes',
+            'is_verified', 'created_at',
+        ]
+        read_only_fields = [
+            'id', 'name', 'email', 'phone_number', 'qualifications',
+            'specialisations', 'license_number', 'completion_percentage',
+            'certificates_count', 'is_verified', 'created_at',
+        ]
+
+    def get_name(self, obj):
+        return f"{obj.user.first_name} {obj.user.last_name}".strip() or obj.user.email
+
+    def get_completion_percentage(self, obj):
+        pct, _ = calculate_therapist_completion(obj)
+        return pct
+
+    def get_certificates_count(self, obj):
+        return obj.certificates.count()
+
 
 
 
