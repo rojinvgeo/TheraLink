@@ -5,10 +5,63 @@ import {
   ArrowRight,
   Info,
   Mail,
-  Clock
+  Clock,
+  Target,
+  Compass,
+  UserCheck,
+  Building2,
+  Users
 } from 'lucide-react';
 import { Card, Button, Badge, Alert } from '../components/ui';
 import { motion } from 'framer-motion';
+
+const HOW_IT_WORKS_FLOWS = [
+  {
+    audience: 'For Therapists',
+    badge: 'Therapists',
+    accentColor: 'var(--color-accent-purple)',
+    tintColor: 'var(--color-accent-purple-tint)',
+    buttonVariant: 'purple' as const,
+    ctaLabel: 'Explore Therapist Pathway',
+    route: '/for-therapists',
+    icon: <UserCheck size={20} />,
+    steps: [
+      'Share your clinical qualifications, specialties, and preferred settings.',
+      'Complete credential review to join our verified therapist talent pool.',
+      'Connect with Child Development Centres, clinics, and families seeking your expertise.'
+    ]
+  },
+  {
+    audience: 'For Child Development Centres',
+    badge: 'Centres & Clinics',
+    accentColor: 'var(--color-accent-teal)',
+    tintColor: 'var(--color-accent-teal-tint)',
+    buttonVariant: 'teal' as const,
+    ctaLabel: 'Explore Centre Pathway',
+    route: '/for-organizations',
+    icon: <Building2 size={20} />,
+    steps: [
+      'Submit your hiring goals, therapy disciplines needed, and schedule.',
+      'Review pre-screened, credential-verified therapists matched to your centre.',
+      'Coordinate interviews and onboard the right specialist smoothly.'
+    ]
+  },
+  {
+    audience: 'For Referral Partners',
+    badge: 'Referral Partners',
+    accentColor: 'var(--color-brand-blue)',
+    tintColor: 'var(--color-brand-blue-tint)',
+    buttonVariant: 'primary' as const,
+    ctaLabel: 'Explore Partner Program',
+    route: '/recruitment-partner-plan',
+    icon: <Users size={20} />,
+    steps: [
+      'Register your agency in the Recruitment Partner Program.',
+      'Connect qualified therapy candidates with open centre and clinical needs.',
+      'Track coordination requests and placement progress in your partner portal.'
+    ]
+  }
+];
 
 export default function AboutPage(): ReactNode {
   const navigate = useNavigate();
@@ -39,6 +92,78 @@ export default function AboutPage(): ReactNode {
         }}>
           TheraLink operates as a specialized therapy recruitment and matching coordinator, establishing trust through strict credential reviews.
         </p>
+      </section>
+
+      {/* VISION AND MISSION SECTION */}
+      <section aria-labelledby="vision-mission-heading" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+          <span style={{
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            color: 'var(--color-brand-blue)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em'
+          }}>
+            Direction & Purpose
+          </span>
+          <h2 id="vision-mission-heading" style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+            Vision and Mission
+          </h2>
+        </div>
+
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gap: 'var(--space-6)'
+        }}>
+          <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', borderTop: '4px solid var(--color-brand-blue)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+              <div style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                backgroundColor: 'var(--color-brand-blue-tint)',
+                color: 'var(--color-brand-blue)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Compass size={20} />
+              </div>
+              <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                Our Vision
+              </h3>
+            </div>
+            <p style={{ color: 'var(--color-text-secondary)', lineHeight: '1.65', fontSize: '0.95rem' }}>
+              To build a trusted healthcare talent ecosystem where qualified therapists, Child Development Centres, and families connect effortlessly with confidence and clarity.
+            </p>
+          </Card>
+
+          <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', borderTop: '4px solid var(--color-accent-teal)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+              <div style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                backgroundColor: 'var(--color-accent-teal-tint)',
+                color: 'var(--color-accent-teal)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Target size={20} />
+              </div>
+              <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                Our Mission
+              </h3>
+            </div>
+            <p style={{ color: 'var(--color-text-secondary)', lineHeight: '1.65', fontSize: '0.95rem' }}>
+              To simplify therapy recruitment through credential verification, domain-focused matching, and structured support for practitioners, centres, and referral partners.
+            </p>
+          </Card>
+        </div>
       </section>
 
       {/* TWO COLUMN DETAILS SECTION */}
@@ -188,6 +313,109 @@ export default function AboutPage(): ReactNode {
             </Card>
           </motion.div>
         </motion.div>
+      </section>
+
+      {/* PLATFORM HOW IT WORKS SECTION */}
+      <section aria-labelledby="how-it-works-heading" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+          <span style={{
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            color: 'var(--color-accent-teal)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em'
+          }}>
+            Step-by-Step Guide
+          </span>
+          <h2 id="how-it-works-heading" style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+            How It Works
+          </h2>
+          <p style={{ color: 'var(--color-text-secondary)', maxWidth: '650px', fontSize: '0.95rem', lineHeight: '1.5' }}>
+            Follow simple steps tailored to your role on TheraLink to get started quickly.
+          </p>
+        </div>
+
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gap: 'var(--space-6)'
+        }}>
+          {HOW_IT_WORKS_FLOWS.map((flow) => (
+            <Card
+              key={flow.route}
+              style={{
+                padding: 'var(--space-6)',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 'var(--space-5)',
+                borderTop: `4px solid ${flow.accentColor}`
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+                  <div style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '10px',
+                    backgroundColor: flow.tintColor,
+                    color: flow.accentColor,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    {flow.icon}
+                  </div>
+                  <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                    {flow.audience}
+                  </h3>
+                </div>
+
+                <ol style={{
+                  listStyle: 'none',
+                  padding: 0,
+                  margin: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 'var(--space-3)'
+                }}>
+                  {flow.steps.map((stepText, idx) => (
+                    <li key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-3)', fontSize: '0.9rem', color: 'var(--color-text-secondary)', lineHeight: '1.5' }}>
+                      <span style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '9999px',
+                        backgroundColor: flow.tintColor,
+                        color: flow.accentColor,
+                        fontWeight: 700,
+                        fontSize: '0.8rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        marginTop: '1px'
+                      }}>
+                        {idx + 1}
+                      </span>
+                      <span>{stepText}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <Button
+                variant={flow.buttonVariant}
+                icon={<ArrowRight size={16} />}
+                iconPosition="right"
+                onClick={() => navigate(flow.route)}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                {flow.ctaLabel}
+              </Button>
+            </Card>
+          ))}
+        </div>
       </section>
 
       {/* SERVICE BOUNDARY DEDICATED ALERTS */}
