@@ -13,12 +13,13 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
     PaymentVerifySerializer, PaymentRetrySerializer,
-    CandidateSerializer, CandidateRequestSerializer, PartnerProfileUpdateSerializer
+    CandidateSerializer, CandidateRequestSerializer, PartnerProfileUpdateSerializer,
+    TestimonialSerializer, PartnerCentreSerializer
 )
 
 # 1. Public Inquiries Create View
@@ -497,4 +498,16 @@ class PartnerProfileUpdateView(generics.RetrieveUpdateAPIView):
     
     def get_object(self):
         return self.request.user.partner_profile
+
+
+# 17. Public Testimonials List View (approved only)
+class TestimonialListView(generics.ListAPIView):
+    queryset = Testimonial.objects.filter(is_approved=True)
+    serializer_class = TestimonialSerializer
+
+
+# 18. Public Partner Centres List View (verified only)
+class PartnerCentreListView(generics.ListAPIView):
+    queryset = PartnerCentre.objects.filter(is_verified=True)
+    serializer_class = PartnerCentreSerializer
 

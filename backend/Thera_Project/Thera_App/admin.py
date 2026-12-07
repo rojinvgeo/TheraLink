@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile
+from .models import Inquiry, Vacancy, PartnerProfile, Testimonial, PartnerCentre
 
 class PartnerProfileInline(admin.StackedInline):
     model = PartnerProfile
@@ -73,4 +73,18 @@ class InquiryAdmin(admin.ModelAdmin):
     list_filter = ('inquiry_type', 'status', 'created_at')
     search_fields = ('name', 'email', 'phone', 'organization_name', 'message')
     raw_id_fields = ('vacancy',)
+
+
+@admin.register(Testimonial)
+class TestimonialAdmin(admin.ModelAdmin):
+    list_display = ('name', 'role', 'is_approved', 'display_order', 'created_at')
+    list_filter = ('is_approved', 'created_at')
+    search_fields = ('name', 'role', 'quote')
+
+
+@admin.register(PartnerCentre)
+class PartnerCentreAdmin(admin.ModelAdmin):
+    list_display = ('name', 'location', 'is_verified', 'display_order', 'created_at')
+    list_filter = ('is_verified', 'created_at')
+    search_fields = ('name', 'location', 'description')
 

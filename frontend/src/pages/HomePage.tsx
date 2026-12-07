@@ -18,15 +18,23 @@ import {
 import { Card, Button, Badge } from '../components/ui';
 import { motion } from 'framer-motion';
 import { getVacancies } from '../api/vacancies';
+import { getTestimonials, getPartnerCentres } from '../api/showcase';
+import type { Testimonial, PartnerCentre } from '../api/showcase';
 import { VacanciesPreview } from '../features/vacancies/VacanciesPreview';
+import { TestimonialsSection } from '../features/showcase/TestimonialsSection';
+import { PartnerCentresSection } from '../features/showcase/PartnerCentresSection';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
 
 export default function HomePage(): ReactNode {
   const navigate = useNavigate();
   const [vacancies, setVacancies] = useState<Vacancy[]>([]);
+  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
+  const [partnerCentres, setPartnerCentres] = useState<PartnerCentre[]>([]);
 
   useEffect(() => {
     getVacancies().then(setVacancies).catch(() => {});
+    getTestimonials().then(setTestimonials).catch(() => {});
+    getPartnerCentres().then(setPartnerCentres).catch(() => {});
   }, []);
 
   return (
@@ -399,6 +407,10 @@ export default function HomePage(): ReactNode {
           </div>
         </div>
       </motion.section>
+
+      {/* 5.2 PARTNER CENTRES & TESTIMONIALS (conditional) */}
+      <PartnerCentresSection centres={partnerCentres} />
+      <TestimonialsSection testimonials={testimonials} />
 
       {/* 5.5 RECRUITMENT PARTNER CTA SECTION */}
       <motion.section 

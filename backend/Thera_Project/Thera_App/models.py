@@ -211,4 +211,37 @@ class CandidateRequest(models.Model):
         return f"Request by {self.partner.company_name} for {self.candidate.first_name} ({self.status})"
 
 
+class Testimonial(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=150)
+    role = models.CharField(max_length=150)
+    quote = models.TextField()
+    is_approved = models.BooleanField(default=False)
+    display_order = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['display_order', '-created_at']
+
+    def __str__(self):
+        return f"{self.name} ({self.role})"
+
+
+class PartnerCentre(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=255)
+    location = models.CharField(max_length=255)
+    logo_url = models.URLField(blank=True, null=True)
+    description = models.TextField(blank=True, null=True)
+    is_verified = models.BooleanField(default=False)
+    display_order = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['display_order', '-created_at']
+
+    def __str__(self):
+        return f"{self.name} - {self.location}"
+
+
 

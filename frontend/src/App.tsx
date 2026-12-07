@@ -15,7 +15,8 @@ import {
   AdminDashboardPage,
   RecruitmentPartnerPlanPage,
   PartnerAuthPage,
-  PartnerDashboardPage
+  PartnerDashboardPage,
+  PartnerCentresPage
 } from './pages';
 import { Showcase } from './components/ui';
 import { PartnerProtectedRoute } from './components/auth/PartnerProtectedRoute';
@@ -30,6 +31,7 @@ export default function App(): ReactNode {
         <Route path="/for-families" element={<PageShell title="For Families"><FamiliesPage /></PageShell>} />
         <Route path="/for-therapists" element={<PageShell title="For Therapists"><TherapistsPage /></PageShell>} />
         <Route path="/vacancies" element={<PageShell title="Active Placements & Openings"><VacanciesPage /></PageShell>} />
+        <Route path="/partner-centres" element={<PageShell title="Partner Centres"><PartnerCentresPage /></PageShell>} />
         <Route path="/recruitment-partner-plan" element={<PageShell title="Recruitment Partner Program"><RecruitmentPartnerPlanPage /></PageShell>} />
         <Route path="/partner/register" element={<PageShell title="Partner Registration"><PartnerAuthPage initialMode="register" /></PageShell>} />
         <Route path="/partner/login" element={<PageShell title="Partner Sign In"><PartnerAuthPage initialMode="login" /></PageShell>} />

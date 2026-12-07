@@ -17,7 +17,9 @@ from .views import (
     PartnerCandidateListView,
     PartnerCandidateDetailView,
     PartnerCandidateRequestView,
-    PartnerProfileUpdateView
+    PartnerProfileUpdateView,
+    TestimonialListView,
+    PartnerCentreListView
 )
 
 router = DefaultRouter()
@@ -40,6 +42,8 @@ urlpatterns = [
     path('partner/requests/', PartnerCandidateRequestView.as_view(), name='partner-candidate-requests'),
     path('partner/profile/', PartnerProfileUpdateView.as_view(), name='partner-profile-update'),
     path('admin/partners/', AdminPartnerListView.as_view(), name='admin-partners-list'),
+    path('testimonials/', TestimonialListView.as_view(), name='testimonial-list'),
+    path('partner-centres/', PartnerCentreListView.as_view(), name='partner-centre-list'),
     path('', include(router.urls)),
 ]
 

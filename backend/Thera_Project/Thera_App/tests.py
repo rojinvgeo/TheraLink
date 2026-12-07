@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -471,6 +471,59 @@ class RecruitmentPartnerDashboardTests(APITestCase):
         
         self.user_active.refresh_from_db()
         self.assertEqual(self.user_active.first_name, 'Arjun')
+
+
+class ShowcaseAPITests(APITestCase):
+    def setUp(self):
+        self.testimonials_url = reverse('testimonial-list')
+        self.centres_url = reverse('partner-centre-list')
+
+        Testimonial.objects.create(
+            name='Dr. Meera Nair',
+            role='Speech-Language Pathologist',
+            quote='TheraLink verified my credentials quickly and matched me with a great clinic.',
+            is_approved=True,
+            display_order=1,
+        )
+        Testimonial.objects.create(
+            name='Hidden User',
+            role='Therapist',
+            quote='Pending review quote.',
+            is_approved=False,
+            display_order=2,
+        )
+
+        PartnerCentre.objects.create(
+            name='BrightSteps Child Development Centre',
+            location='Bengaluru, India',
+            description='Multidisciplinary pediatric therapy centre.',
+            is_verified=True,
+            display_order=1,
+        )
+        PartnerCentre.objects.create(
+            name='Unverified Clinic',
+            location='Pune, India',
+            is_verified=False,
+            display_order=2,
+        )
+
+    def test_public_testimonials_returns_approved_only(self):
+        response = self.client.get(self.testimonials_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['name'], 'Dr. Meera Nair')
+
+    def test_public_partner_centres_returns_verified_only(self):
+        response = self.client.get(self.centres_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['name'], 'BrightSteps Child Development Centre')
+
+    def test_public_write_disallowed(self):
+        res1 = self.client.post(self.testimonials_url, {'name': 'X', 'role': 'Y', 'quote': 'Z'}, format='json')
+        res2 = self.client.post(self.centres_url, {'name': 'X', 'location': 'Y'}, format='json')
+        self.assertEqual(res1.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(res2.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
 
 

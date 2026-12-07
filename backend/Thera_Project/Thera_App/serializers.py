@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -179,5 +179,17 @@ class PartnerProfileUpdateSerializer(serializers.ModelSerializer):
         instance.country = validated_data.get('country', instance.country)
         instance.save()
         return instance
+
+
+class TestimonialSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Testimonial
+        fields = ['id', 'name', 'role', 'quote', 'display_order', 'created_at']
+
+
+class PartnerCentreSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PartnerCentre
+        fields = ['id', 'name', 'location', 'logo_url', 'description', 'display_order', 'created_at']
 
 
