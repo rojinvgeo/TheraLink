@@ -14,6 +14,7 @@ import {
   FileText,
   Star,
   AlertTriangle,
+  CalendarDays,
 } from 'lucide-react';
 import { Card, Button, Badge, Input, Select, Alert } from '../../components/ui';
 import {
@@ -33,6 +34,7 @@ import {
 } from '../../api/therapists';
 import type {
   JobApplicationItem,
+  JobApplicationStatus,
   SavedJobItem,
   TherapistProfileData,
   TherapistUser,
@@ -78,6 +80,77 @@ function getEmploymentTypeLabel(type?: string): string {
     default:
       return type || '';
   }
+}
+
+const APPLICATION_STAGES: { value: JobApplicationStatus; label: string }[] = [
+  { value: 'submitted', label: 'Applied' },
+  { value: 'shortlisted', label: 'Shortlisted' },
+  { value: 'interview_scheduled', label: 'Interview' },
+  { value: 'selected', label: 'Selected' },
+  { value: 'offer_issued', label: 'Offer Issued' },
+  { value: 'joined', label: 'Joined' },
+];
+
+const APPLICATION_STATUS_VARIANT: Record<JobApplicationStatus, 'blue' | 'teal' | 'orange' | 'purple'> = {
+  submitted: 'blue',
+  shortlisted: 'purple',
+  interview_scheduled: 'purple',
+  selected: 'teal',
+  offer_issued: 'teal',
+  joined: 'teal',
+  not_selected: 'orange',
+};
+
+function formatInterviewDateTime(value: string): string {
+  return new Date(value).toLocaleString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function ApplicationStageTimeline({ status }: { status: JobApplicationStatus }): ReactNode {
+  const currentIndex = APPLICATION_STAGES.findIndex((stage) => stage.value === status);
+  if (currentIndex === -1) return null;
+
+  return (
+    <div className="overflow-x-auto pt-1">
+      <div className="flex items-start min-w-[540px]">
+        {APPLICATION_STAGES.map((stage, index) => {
+          const done = index < currentIndex;
+          const current = index === currentIndex;
+          return (
+            <div key={stage.value} className="flex-1 flex flex-col items-center relative">
+              {index > 0 && (
+                <div
+                  className={`absolute top-3 right-1/2 w-full h-0.5 ${
+                    index <= currentIndex ? 'bg-accent-teal' : 'bg-slate-200'
+                  }`}
+                />
+              )}
+              <div
+                className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                  done || current ? 'bg-accent-teal text-white' : 'bg-slate-200 text-slate-500'
+                } ${current ? 'ring-4 ring-accent-teal/20' : ''}`}
+              >
+                {done ? <CheckCircle2 size={14} /> : index + 1}
+              </div>
+              <span
+                className={`mt-2 text-[11px] text-center leading-tight ${
+                  current ? 'font-semibold text-slate-900' : 'text-slate-500'
+                }`}
+              >
+                {stage.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export function TherapistJobsPanel({
@@ -491,10 +564,94 @@ export function TherapistJobsPanel({
                         )}
                       </div>
                     </div>
-                    <Badge variant="teal" icon={<CheckCircle2 size={12} />}>
-                      {app.status.charAt(0).toUpperCase() + app.status.slice(1)}
+                    <Badge
+                      variant={APPLICATION_STATUS_VARIANT[app.status]}
+                      icon={<CheckCircle2 size={12} />}
+                    >
+                      {app.status_label}
                     </Badge>
                   </div>
+
+                  {app.status === 'not_selected' ? (
+                    <Alert
+                      variant="warning"
+                      title="Not Selected"
+                      description="This application was not progressed. You can keep browsing other open roles."
+                    />
+                  ) : (
+                    <ApplicationStageTimeline status={app.status} />
+                  )}
+
+                  {(app.interview_scheduled_at ||
+                    app.interview_mode ||
+                    app.interview_location ||
+                    app.interview_instructions) && (
+                    <div className="rounded-xl border border-accent-purple/30 bg-accent-purple/5 p-3.5 flex flex-col gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-accent-purple">
+                          Interview
+                        </span>
+                        {app.interview_mode_label && (
+                          <Badge variant="purple">{app.interview_mode_label}</Badge>
+                        )}
+                      </div>
+                      {app.interview_scheduled_at && (
+                        <div className="inline-flex items-center gap-1.5 text-sm text-slate-800">
+                          <CalendarDays size={14} />
+                          {formatInterviewDateTime(app.interview_scheduled_at)}
+                        </div>
+                      )}
+                      {app.interview_location && (
+                        <div className="inline-flex items-start gap-1.5 text-sm text-slate-700">
+                          <MapPin size={14} className="mt-0.5" />
+                          <span>{app.interview_location}</span>
+                        </div>
+                      )}
+                      {app.interview_instructions && (
+                        <p className="text-sm text-slate-700">{app.interview_instructions}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {(app.offer_status !== 'not_issued' ||
+                    app.joining_status !== 'not_confirmed' ||
+                    app.joining_date) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div
+                        className={`rounded-xl border p-3.5 ${
+                          app.offer_status === 'issued' || app.offer_status === 'accepted'
+                            ? 'border-accent-teal/40 bg-accent-teal/5'
+                            : 'border-slate-200 bg-slate-50'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Offer Status
+                        </div>
+                        <div className="mt-1 text-sm font-semibold text-slate-900">
+                          {app.offer_status_label}
+                        </div>
+                      </div>
+                      <div
+                        className={`rounded-xl border p-3.5 ${
+                          app.joining_status === 'confirmed' || app.joining_status === 'joined'
+                            ? 'border-accent-teal/40 bg-accent-teal/5'
+                            : 'border-slate-200 bg-slate-50'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Joining Status
+                        </div>
+                        <div className="mt-1 text-sm font-semibold text-slate-900">
+                          {app.joining_status_label}
+                        </div>
+                        {app.joining_date && (
+                          <div className="mt-1 text-xs text-slate-600">
+                            Joining date: {new Date(`${app.joining_date}T00:00:00`).toLocaleDateString()}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {app.cover_note && (
                     <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">

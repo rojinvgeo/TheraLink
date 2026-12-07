@@ -256,6 +256,17 @@ export interface ToggleSavedJobResponse {
   saved_job?: SavedJobItem;
 }
 
+export type JobApplicationStatus =
+  | 'submitted'
+  | 'shortlisted'
+  | 'interview_scheduled'
+  | 'selected'
+  | 'offer_issued'
+  | 'joined'
+  | 'not_selected';
+
+export type InterviewMode = 'in_person' | 'video' | 'phone';
+
 export interface JobApplicationItem {
   id: string;
   vacancy: string;
@@ -267,7 +278,18 @@ export interface JobApplicationItem {
   applicant_name: string;
   applicant_email: string;
   applicant_phone: string;
-  status: 'submitted' | 'reviewed' | 'shortlisted' | 'rejected';
+  status: JobApplicationStatus;
+  status_label: string;
+  interview_scheduled_at: string | null;
+  interview_mode: InterviewMode | '';
+  interview_mode_label: string | null;
+  interview_location: string;
+  interview_instructions: string;
+  offer_status: 'not_issued' | 'issued' | 'accepted' | 'declined';
+  offer_status_label: string;
+  joining_status: 'not_confirmed' | 'confirmed' | 'joined' | 'did_not_join';
+  joining_status_label: string;
+  joining_date: string | null;
   created_at: string;
   updated_at: string;
 }

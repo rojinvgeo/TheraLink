@@ -27,7 +27,7 @@ from .serializers import (
     TherapistRegisterSerializer, TherapistVerifyOTPSerializer,
     TherapistResendOTPSerializer, TherapistLoginSerializer,
     TherapistProfileDetailSerializer, TherapistAdminSerializer,
-    SavedJobSerializer, JobApplicationSerializer
+    SavedJobSerializer, JobApplicationSerializer, PartnerJobApplicationUpdateSerializer
 )
 
 # 1. Public Inquiries Create View
@@ -1101,4 +1101,25 @@ class TherapistJobApplicationListCreateView(APIView):
 
         serializer = JobApplicationSerializer(application, context={'request': request})
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+# 33. Partner Application Tracking Views
+class PartnerJobApplicationListView(generics.ListAPIView):
+    serializer_class = JobApplicationSerializer
+    permission_classes = [IsSubscribedPartner]
+
+    def get_queryset(self):
+        return JobApplication.objects.filter(
+            vacancy__partner=self.request.user.partner_profile
+        ).select_related('vacancy', 'therapist__user')
+
+
+class PartnerJobApplicationDetailView(generics.RetrieveUpdateAPIView):
+    serializer_class = PartnerJobApplicationUpdateSerializer
+    permission_classes = [IsSubscribedPartner]
+
+    def get_queryset(self):
+        return JobApplication.objects.filter(
+            vacancy__partner=self.request.user.partner_profile
+        ).select_related('vacancy', 'therapist__user')
 

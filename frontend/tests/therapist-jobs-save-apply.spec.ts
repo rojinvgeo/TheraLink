@@ -176,6 +176,17 @@ test.describe('Story 9.4: Therapist Job Search, Save Jobs & Apply', () => {
         applicant_email: profile.email,
         applicant_phone: profile.phone_number,
         status: 'submitted',
+        status_label: 'Applied',
+        interview_scheduled_at: null,
+        interview_mode: '',
+        interview_mode_label: null,
+        interview_location: '',
+        interview_instructions: '',
+        offer_status: 'not_issued',
+        offer_status_label: 'Not Issued',
+        joining_status: 'not_confirmed',
+        joining_status_label: 'Not Confirmed',
+        joining_date: null,
         created_at: '2026-12-07T10:05:00Z',
         updated_at: '2026-12-07T10:05:00Z',
       };
@@ -185,25 +196,25 @@ test.describe('Story 9.4: Therapist Job Search, Save Jobs & Apply', () => {
 
     await page.goto('/therapist/dashboard');
 
-    // Open Find Jobs in dashboard
+    // Open Find Jobs in dashboard to load job lists
     await page.getByRole('button', { name: 'Find Jobs' }).first().click();
-    await expect(page.getByText('Pediatric Speech Therapist')).toBeVisible();
-    await expect(page.getByText('School Occupational Therapist')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pediatric Speech Therapist' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'School Occupational Therapist' })).toBeVisible();
 
     // Filter by Location + Job Type
     await page.getByLabel('Location').selectOption('Bengaluru');
-    await expect(page.getByText('Pediatric Speech Therapist')).toBeVisible();
-    await expect(page.getByText('School Occupational Therapist')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Pediatric Speech Therapist' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'School Occupational Therapist' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Clear Filters' }).click();
-    await expect(page.getByText('School Occupational Therapist')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'School Occupational Therapist' })).toBeVisible();
 
     // Save Job -> appears in Saved Jobs -> unsave removes it
     await page.getByRole('button', { name: 'Save Job' }).first().click();
     await expect(page.getByRole('button', { name: 'Saved Jobs (1)' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Saved Jobs (1)' }).click();
-    await expect(page.getByText('Pediatric Speech Therapist')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pediatric Speech Therapist' })).toBeVisible();
 
     // Click Saved again to remove
     await page.getByRole('button', { name: 'Saved', exact: true }).click();
@@ -213,15 +224,15 @@ test.describe('Story 9.4: Therapist Job Search, Save Jobs & Apply', () => {
     await page.getByRole('button', { name: 'Find Jobs' }).first().click();
     await page.getByRole('button', { name: 'Apply' }).first().click();
 
-    await expect(page.getByText('Confirm Application')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Confirm Application' })).toBeVisible();
     await expect(page.getByText(/Resume attached: meera-cv\.pdf/i)).toBeVisible();
     await page.getByLabel('Optional Cover Note').fill('Available for immediate joining in Bengaluru.');
     await page.getByRole('button', { name: 'Confirm Application' }).click();
 
     // Card reflects Applied (disabled) and Applications tab lists it
     await expect(page.getByRole('button', { name: 'Applied', exact: true })).toBeDisabled();
-    await page.getByRole('button', { name: 'Applications (1)' }).click();
-    await expect(page.getByText('Pediatric Speech Therapist')).toBeVisible();
+    await page.getByRole('button', { name: 'My Applications (1)' }).click();
+    await expect(page.getByRole('heading', { name: 'Pediatric Speech Therapist' })).toBeVisible();
     await expect(page.getByText(/Available for immediate joining in Bengaluru\./i)).toBeVisible();
     await expect(page.getByText(/Resume attached: meera-cv\.pdf/i)).toBeVisible();
   });

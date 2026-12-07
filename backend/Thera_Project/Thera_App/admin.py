@@ -62,9 +62,9 @@ class UserAdmin(BaseUserAdmin):
 
 @admin.register(Vacancy)
 class VacancyAdmin(admin.ModelAdmin):
-    list_display = ('title', 'slug', 'status', 'is_featured', 'specialisation', 'location', 'employment_type', 'posted_at', 'display_order')
-    list_filter = ('status', 'is_featured', 'employment_type', 'specialisation', 'posted_at')
-    search_fields = ('title', 'slug', 'specialisation', 'location', 'summary', 'description')
+    list_display = ('title', 'slug', 'partner', 'status', 'is_featured', 'specialisation', 'location', 'employment_type', 'posted_at', 'display_order')
+    list_filter = ('status', 'is_featured', 'employment_type', 'specialisation', 'partner', 'posted_at')
+    search_fields = ('title', 'slug', 'specialisation', 'location', 'summary', 'description', 'partner__company_name')
     prepopulated_fields = {'slug': ('title',)}
 
 @admin.register(Inquiry)
@@ -120,7 +120,10 @@ class SavedJobAdmin(admin.ModelAdmin):
 
 @admin.register(JobApplication)
 class JobApplicationAdmin(admin.ModelAdmin):
-    list_display = ('therapist', 'vacancy', 'status', 'created_at')
-    list_filter = ('status', 'created_at')
+    list_display = (
+        'therapist', 'vacancy', 'status', 'interview_scheduled_at',
+        'offer_status', 'joining_status', 'created_at',
+    )
+    list_filter = ('status', 'offer_status', 'joining_status', 'interview_mode', 'created_at')
     search_fields = ('therapist__user__email', 'vacancy__title', 'cover_note')
 

@@ -430,6 +430,10 @@ class JobApplicationSerializer(serializers.ModelSerializer):
     applicant_name = serializers.SerializerMethodField()
     applicant_email = serializers.EmailField(source='therapist.user.email', read_only=True)
     applicant_phone = serializers.CharField(source='therapist.phone_number', read_only=True)
+    status_label = serializers.SerializerMethodField()
+    interview_mode_label = serializers.SerializerMethodField()
+    offer_status_label = serializers.SerializerMethodField()
+    joining_status_label = serializers.SerializerMethodField()
 
     class Meta:
         model = JobApplication
@@ -437,13 +441,35 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             'id', 'vacancy', 'vacancy_detail', 'cover_note',
             'resume_snapshot', 'resume_url', 'resume_name',
             'applicant_name', 'applicant_email', 'applicant_phone',
-            'status', 'created_at', 'updated_at',
+            'status', 'status_label',
+            'interview_scheduled_at', 'interview_mode', 'interview_mode_label',
+            'interview_location', 'interview_instructions',
+            'offer_status', 'offer_status_label',
+            'joining_status', 'joining_status_label', 'joining_date',
+            'created_at', 'updated_at',
         ]
         read_only_fields = [
             'id', 'vacancy_detail', 'resume_snapshot', 'resume_url', 'resume_name',
             'applicant_name', 'applicant_email', 'applicant_phone',
-            'status', 'created_at', 'updated_at',
+            'status', 'status_label',
+            'interview_scheduled_at', 'interview_mode', 'interview_mode_label',
+            'interview_location', 'interview_instructions',
+            'offer_status', 'offer_status_label',
+            'joining_status', 'joining_status_label', 'joining_date',
+            'created_at', 'updated_at',
         ]
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+    def get_interview_mode_label(self, obj):
+        return obj.get_interview_mode_display() if obj.interview_mode else None
+
+    def get_offer_status_label(self, obj):
+        return obj.get_offer_status_display()
+
+    def get_joining_status_label(self, obj):
+        return obj.get_joining_status_display()
 
     def get_applicant_name(self, obj):
         return f"{obj.therapist.user.first_name} {obj.therapist.user.last_name}".strip() or obj.therapist.user.email
@@ -461,6 +487,28 @@ class JobApplicationSerializer(serializers.ModelSerializer):
         if obj.therapist.resume:
             return os.path.basename(obj.therapist.resume.name)
         return None
+
+
+PARTNER_EDITABLE_APPLICATION_FIELDS = {
+    'status',
+    'interview_scheduled_at',
+    'interview_mode',
+    'interview_location',
+    'interview_instructions',
+    'offer_status',
+    'joining_status',
+    'joining_date',
+}
+
+
+class PartnerJobApplicationUpdateSerializer(JobApplicationSerializer):
+    class Meta(JobApplicationSerializer.Meta):
+        read_only_fields = [
+            field
+            for field in JobApplicationSerializer.Meta.fields
+            if field not in PARTNER_EDITABLE_APPLICATION_FIELDS
+        ]
+
 
 
 

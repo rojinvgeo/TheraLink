@@ -1216,6 +1216,218 @@ class TherapistJobSearchSaveApplyAPITests(APITestCase):
             status.HTTP_403_FORBIDDEN,
         )
 
+    def test_application_tracking_payload_exposes_stage_interview_offer_and_joining(self):
+        interview_at = timezone.now()
+        joining_date = timezone.localdate()
+        JobApplication.objects.create(
+            therapist=self.profile,
+            vacancy=self.active_vacancy,
+            status='interview_scheduled',
+            interview_scheduled_at=interview_at,
+            interview_mode='video',
+            interview_location='https://meet.example.com/thera-interview',
+            interview_instructions='Join five minutes early with your RCI certificate.',
+            offer_status='issued',
+            joining_status='confirmed',
+            joining_date=joining_date,
+        )
+
+        resp = self.client.get(self.applications_url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data), 1)
+
+        application = resp.data[0]
+        self.assertEqual(application['status'], 'interview_scheduled')
+        self.assertEqual(application['status_label'], 'Interview Scheduled')
+        self.assertEqual(application['interview_mode'], 'video')
+        self.assertEqual(application['interview_mode_label'], 'Video Call')
+        self.assertEqual(application['interview_location'], 'https://meet.example.com/thera-interview')
+        self.assertEqual(
+            application['interview_instructions'],
+            'Join five minutes early with your RCI certificate.',
+        )
+        self.assertIsNotNone(application['interview_scheduled_at'])
+        self.assertEqual(application['offer_status'], 'issued')
+        self.assertEqual(application['offer_status_label'], 'Issued')
+        self.assertEqual(application['joining_status'], 'confirmed')
+        self.assertEqual(application['joining_status_label'], 'Confirmed')
+        self.assertEqual(application['joining_date'], joining_date.isoformat())
+
+    def test_therapist_only_sees_own_applications(self):
+        other_user = User.objects.create_user(
+            username='other.slp@example.com',
+            email='other.slp@example.com',
+            password='password123',
+            first_name='Meera',
+            last_name='Iyer',
+        )
+        other_profile = TherapistProfile.objects.create(
+            user=other_user,
+            phone_number='+91 9888866666',
+            qualifications='MASLP',
+            specialisations='Speech Therapy',
+            is_verified=True,
+            verified_at=timezone.now(),
+        )
+        own_application = JobApplication.objects.create(
+            therapist=self.profile,
+            vacancy=self.active_vacancy,
+        )
+        JobApplication.objects.create(
+            therapist=other_profile,
+            vacancy=self.active_vacancy,
+        )
+
+        resp = self.client.get(self.applications_url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data), 1)
+        self.assertEqual(resp.data[0]['id'], str(own_application.id))
+
+
+class PartnerJobApplicationTrackingAPITests(APITestCase):
+    def setUp(self):
+        self.list_url = reverse('partner-applications')
+
+        self.partner_user = User.objects.create_user(
+            username='recruiter@example.com',
+            email='recruiter@example.com',
+            password='password123',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.partner_user,
+            phone_number='+91 9000000001',
+            company_name='Recruiter Partner Ltd',
+        )
+        PartnerSubscription.objects.create(partner=self.partner, is_active=True, amount=2500.00)
+        self.token = Token.objects.create(user=self.partner_user)
+
+        self.other_user = User.objects.create_user(
+            username='other.recruiter@example.com',
+            email='other.recruiter@example.com',
+            password='password123',
+        )
+        self.other_partner = PartnerProfile.objects.create(
+            user=self.other_user,
+            phone_number='+91 9000000002',
+            company_name='Other Partner Ltd',
+        )
+        PartnerSubscription.objects.create(partner=self.other_partner, is_active=True, amount=2500.00)
+
+        self.inactive_user = User.objects.create_user(
+            username='inactive.recruiter@example.com',
+            email='inactive.recruiter@example.com',
+            password='password123',
+        )
+        self.inactive_partner = PartnerProfile.objects.create(
+            user=self.inactive_user,
+            phone_number='+91 9000000003',
+            company_name='Inactive Partner Ltd',
+        )
+        self.inactive_token = Token.objects.create(user=self.inactive_user)
+
+        self.therapist_user = User.objects.create_user(
+            username='partner.api.slp@example.com',
+            email='partner.api.slp@example.com',
+            password='password123',
+            first_name='Nisha',
+            last_name='Rao',
+        )
+        self.therapist = TherapistProfile.objects.create(
+            user=self.therapist_user,
+            phone_number='+91 9000000004',
+            qualifications='MASLP',
+            specialisations='Speech Therapy',
+            is_verified=True,
+            verified_at=timezone.now(),
+        )
+
+        self.vacancy = Vacancy.objects.create(
+            partner=self.partner,
+            title='Owned Speech Therapist Role',
+            slug='owned-speech-therapist-role',
+            status='active',
+            location='Bengaluru',
+            employment_type='full_time',
+            specialisation='Speech Therapy',
+            summary='Owned vacancy.',
+        )
+        self.other_vacancy = Vacancy.objects.create(
+            partner=self.other_partner,
+            title='Other Partner Role',
+            slug='other-partner-role',
+            status='active',
+            location='Mumbai',
+            employment_type='part_time',
+            specialisation='Occupational Therapy',
+            summary='Other partner vacancy.',
+        )
+        self.application = JobApplication.objects.create(
+            therapist=self.therapist,
+            vacancy=self.vacancy,
+        )
+        self.other_application = JobApplication.objects.create(
+            therapist=self.therapist,
+            vacancy=self.other_vacancy,
+        )
+
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.token.key)
+
+    def test_partner_lists_only_applications_for_owned_vacancies(self):
+        resp = self.client.get(self.list_url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data), 1)
+        self.assertEqual(resp.data[0]['id'], str(self.application.id))
+
+    def test_partner_updates_stage_interview_offer_and_joining(self):
+        detail_url = reverse('partner-application-detail', kwargs={'pk': self.application.pk})
+        interview_at = timezone.now()
+
+        resp = self.client.patch(
+            detail_url,
+            {
+                'status': 'offer_issued',
+                'interview_scheduled_at': interview_at.isoformat(),
+                'interview_mode': 'in_person',
+                'interview_location': 'TheraLink Partner Centre, Bengaluru',
+                'interview_instructions': 'Bring original RCI certificate.',
+                'offer_status': 'issued',
+                'joining_status': 'confirmed',
+                'joining_date': '2027-01-15',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['status'], 'offer_issued')
+        self.assertEqual(resp.data['status_label'], 'Offer Issued')
+        self.assertEqual(resp.data['interview_mode_label'], 'In Person')
+        self.assertEqual(resp.data['offer_status_label'], 'Issued')
+        self.assertEqual(resp.data['joining_status_label'], 'Confirmed')
+
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, 'offer_issued')
+        self.assertEqual(self.application.interview_location, 'TheraLink Partner Centre, Bengaluru')
+        self.assertEqual(self.application.joining_date.isoformat(), '2027-01-15')
+
+    def test_partner_cannot_access_another_partners_application(self):
+        detail_url = reverse('partner-application-detail', kwargs={'pk': self.other_application.pk})
+
+        self.assertEqual(self.client.get(detail_url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(
+            self.client.patch(detail_url, {'status': 'shortlisted'}, format='json').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_inactive_partner_blocked(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.inactive_token.key)
+        self.assertEqual(self.client.get(self.list_url).status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_invalid_application_stage_rejected(self):
+        detail_url = reverse('partner-application-detail', kwargs={'pk': self.application.pk})
+        resp = self.client.patch(detail_url, {'status': 'unknown_stage'}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('status', resp.data)
+
+
 
 
 

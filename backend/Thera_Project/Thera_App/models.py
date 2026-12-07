@@ -19,6 +19,13 @@ class Vacancy(models.Model):
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    partner = models.ForeignKey(
+        'PartnerProfile',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='vacancies',
+    )
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
@@ -383,10 +390,33 @@ class SavedJob(models.Model):
 
 class JobApplication(models.Model):
     STATUS_CHOICES = [
-        ('submitted', 'Submitted'),
-        ('reviewed', 'Reviewed'),
+        ('submitted', 'Applied'),
         ('shortlisted', 'Shortlisted'),
-        ('rejected', 'Rejected'),
+        ('interview_scheduled', 'Interview Scheduled'),
+        ('selected', 'Selected'),
+        ('offer_issued', 'Offer Issued'),
+        ('joined', 'Joined'),
+        ('not_selected', 'Not Selected'),
+    ]
+
+    INTERVIEW_MODE_CHOICES = [
+        ('in_person', 'In Person'),
+        ('video', 'Video Call'),
+        ('phone', 'Phone Call'),
+    ]
+
+    OFFER_STATUS_CHOICES = [
+        ('not_issued', 'Not Issued'),
+        ('issued', 'Issued'),
+        ('accepted', 'Accepted'),
+        ('declined', 'Declined'),
+    ]
+
+    JOINING_STATUS_CHOICES = [
+        ('not_confirmed', 'Not Confirmed'),
+        ('confirmed', 'Confirmed'),
+        ('joined', 'Joined'),
+        ('did_not_join', 'Did Not Join'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -395,6 +425,20 @@ class JobApplication(models.Model):
     cover_note = models.TextField(blank=True, null=True)
     resume_snapshot = models.CharField(max_length=500, blank=True, null=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='submitted')
+
+    interview_scheduled_at = models.DateTimeField(blank=True, null=True)
+    interview_mode = models.CharField(max_length=20, choices=INTERVIEW_MODE_CHOICES, blank=True)
+    interview_location = models.CharField(max_length=300, blank=True)
+    interview_instructions = models.TextField(blank=True)
+
+    offer_status = models.CharField(
+        max_length=20, choices=OFFER_STATUS_CHOICES, default='not_issued'
+    )
+    joining_status = models.CharField(
+        max_length=20, choices=JOINING_STATUS_CHOICES, default='not_confirmed'
+    )
+    joining_date = models.DateField(blank=True, null=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

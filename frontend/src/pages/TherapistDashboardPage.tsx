@@ -210,7 +210,7 @@ export default function TherapistDashboardPage(): ReactNode {
                 onClick={() => setDashboardTab('applications')}
                 icon={<Send size={15} />}
               >
-                {applications.length > 0 ? `Applications (${applications.length})` : 'Applications'}
+                {applications.length > 0 ? `My Applications (${applications.length})` : 'My Applications'}
               </Button>
             </nav>
 
