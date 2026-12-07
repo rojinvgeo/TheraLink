@@ -5,7 +5,9 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from django.utils import timezone
+from django.db import IntegrityError
 from django.db.models import Q
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models.functions import Coalesce
 from django.contrib.auth.models import User
 from django.conf import settings
@@ -14,7 +16,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner, IsVerifiedTherapist
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
@@ -24,7 +26,8 @@ from .serializers import (
     FAQSerializer, BlogArticleSerializer,
     TherapistRegisterSerializer, TherapistVerifyOTPSerializer,
     TherapistResendOTPSerializer, TherapistLoginSerializer,
-    TherapistProfileDetailSerializer, TherapistAdminSerializer
+    TherapistProfileDetailSerializer, TherapistAdminSerializer,
+    SavedJobSerializer, JobApplicationSerializer
 )
 
 # 1. Public Inquiries Create View
@@ -33,18 +36,22 @@ class InquiryCreateView(generics.CreateAPIView):
     serializer_class = InquirySerializer
 
 
+def _active_vacancies_queryset(now=None):
+    now = now or timezone.now()
+    return Vacancy.objects.filter(status='active').filter(
+        Q(posted_at__isnull=True) | Q(posted_at__lte=now)
+    ).filter(
+        Q(closes_at__isnull=True) | Q(closes_at__gte=now)
+    )
+
+
 # 2. Public Vacancies List View (active only, searchable & filterable)
 class VacancyListView(generics.ListAPIView):
     serializer_class = VacancySerializer
 
     def get_queryset(self):
-        now = timezone.now()
         # Filter for active vacancies where posted_at is past/null and closes_at is future/null
-        queryset = Vacancy.objects.filter(status='active').filter(
-            Q(posted_at__isnull=True) | Q(posted_at__lte=now)
-        ).filter(
-            Q(closes_at__isnull=True) | Q(closes_at__gte=now)
-        )
+        queryset = _active_vacancies_queryset()
 
         params = self.request.query_params
         search = (params.get('search') or params.get('q') or '').strip()
@@ -989,20 +996,109 @@ class AdminTherapistVerifyView(generics.UpdateAPIView):
     http_method_names = ['patch', 'head', 'options']
 
 
-# 30. Staff Therapist List & Verification Views
-class AdminTherapistListView(generics.ListAPIView):
-    queryset = TherapistProfile.objects.select_related('user').order_by('-created_at')
-    serializer_class = TherapistAdminSerializer
-    permission_classes = [IsAdminUser]
+def _resolve_vacancy_from_request(request):
+    vacancy_id = request.data.get('vacancy_id') or request.data.get('vacancy')
+    if not vacancy_id:
+        return None, Response({"detail": "vacancy_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        vacancy = Vacancy.objects.filter(id=vacancy_id).first()
+    except (DjangoValidationError, ValueError, TypeError):
+        return None, Response({"detail": "Invalid vacancy_id."}, status=status.HTTP_400_BAD_REQUEST)
+    if not vacancy:
+        return None, Response({"detail": "Vacancy not found."}, status=status.HTTP_404_NOT_FOUND)
+    return vacancy, None
 
 
-class AdminTherapistVerifyView(generics.UpdateAPIView):
-    queryset = TherapistProfile.objects.select_related('user')
-    serializer_class = TherapistAdminSerializer
-    permission_classes = [IsAdminUser]
-    http_method_names = ['patch', 'head', 'options']
+# 31. Therapist Saved Jobs List & Toggle Views
+class TherapistSavedJobListView(generics.ListAPIView):
+    serializer_class = SavedJobSerializer
+    permission_classes = [IsVerifiedTherapist]
+
+    def get_queryset(self):
+        return SavedJob.objects.filter(
+            therapist=self.request.user.therapist_profile
+        ).select_related('vacancy')
 
 
+class TherapistSavedJobToggleView(APIView):
+    permission_classes = [IsVerifiedTherapist]
+
+    def post(self, request, *args, **kwargs):
+        profile = request.user.therapist_profile
+        vacancy, error_resp = _resolve_vacancy_from_request(request)
+        if error_resp:
+            return error_resp
+
+        existing = SavedJob.objects.filter(therapist=profile, vacancy=vacancy).first()
+        if existing:
+            existing.delete()
+            return Response(
+                {"saved": False, "vacancy_id": str(vacancy.id)},
+                status=status.HTTP_200_OK,
+            )
+
+        if not _active_vacancies_queryset().filter(id=vacancy.id).exists():
+            return Response(
+                {"detail": "Only active vacancies can be saved."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        saved_job = SavedJob.objects.create(therapist=profile, vacancy=vacancy)
+        return Response(
+            {
+                "saved": True,
+                "vacancy_id": str(vacancy.id),
+                "saved_job": SavedJobSerializer(saved_job, context={'request': request}).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
+# 32. Therapist Job Applications List & One-Click Apply View
+class TherapistJobApplicationListCreateView(APIView):
+    permission_classes = [IsVerifiedTherapist]
+
+    def get(self, request, *args, **kwargs):
+        applications = JobApplication.objects.filter(
+            therapist=request.user.therapist_profile
+        ).select_related('vacancy', 'therapist__user')
+        serializer = JobApplicationSerializer(applications, many=True, context={'request': request})
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def post(self, request, *args, **kwargs):
+        profile = request.user.therapist_profile
+        vacancy, error_resp = _resolve_vacancy_from_request(request)
+        if error_resp:
+            return error_resp
+
+        if not _active_vacancies_queryset().filter(id=vacancy.id).exists():
+            return Response(
+                {"detail": "This vacancy is no longer active."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if JobApplication.objects.filter(therapist=profile, vacancy=vacancy).exists():
+            return Response(
+                {"detail": "You have already applied to this vacancy."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cover_note = (request.data.get('cover_note') or '').strip() or None
+        resume_snapshot = profile.resume.name if profile.resume else None
+
+        try:
+            application = JobApplication.objects.create(
+                therapist=profile,
+                vacancy=vacancy,
+                cover_note=cover_note,
+                resume_snapshot=resume_snapshot,
+            )
+        except IntegrityError:
+            return Response(
+                {"detail": "You have already applied to this vacancy."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = JobApplicationSerializer(application, context={'request': request})
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 

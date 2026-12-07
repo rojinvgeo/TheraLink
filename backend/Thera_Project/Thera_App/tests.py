@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -1070,6 +1070,151 @@ class TherapistProfileAndUploadAPITests(APITestCase):
         therapist_after = self.client.get(self.profile_url)
         self.assertEqual(therapist_after.data['verification_status'], 'verified')
         self.assertEqual(therapist_after.data['verification_notes'], 'RCI license confirmed.')
+
+
+class TherapistJobSearchSaveApplyAPITests(APITestCase):
+    def setUp(self):
+        self.saved_jobs_url = reverse('therapist-saved-jobs')
+        self.toggle_saved_url = reverse('therapist-saved-jobs-toggle')
+        self.applications_url = reverse('therapist-applications')
+
+        self.user = User.objects.create_user(
+            username='applicant.slp@example.com',
+            email='applicant.slp@example.com',
+            password='password123',
+            first_name='Aarav',
+            last_name='Sharma',
+        )
+        self.profile = TherapistProfile.objects.create(
+            user=self.user,
+            phone_number='+91 9888877777',
+            qualifications='MASLP',
+            specialisations='Speech Therapy',
+            is_verified=True,
+            verified_at=timezone.now(),
+        )
+        self.token = Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.token.key)
+
+        self.active_vacancy = Vacancy.objects.create(
+            title='Pediatric Speech Therapist',
+            slug='pediatric-speech-therapist',
+            status='active',
+            location='Bengaluru',
+            employment_type='full_time',
+            specialisation='Speech Therapy',
+            summary='Work with pediatric clients in a multidisciplinary clinic.',
+        )
+        self.closed_vacancy = Vacancy.objects.create(
+            title='Closed OT Role',
+            slug='closed-ot-role',
+            status='closed',
+            location='Mumbai',
+            employment_type='part_time',
+            specialisation='Occupational Therapy',
+            summary='Closed vacancy.',
+        )
+
+    def test_saved_job_toggle_and_list(self):
+        # Save active vacancy
+        save_resp = self.client.post(
+            self.toggle_saved_url,
+            {'vacancy_id': str(self.active_vacancy.id)},
+            format='json',
+        )
+        self.assertEqual(save_resp.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(save_resp.data['saved'])
+        self.assertEqual(SavedJob.objects.count(), 1)
+
+        list_resp = self.client.get(self.saved_jobs_url)
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_resp.data), 1)
+        self.assertEqual(list_resp.data[0]['vacancy_detail']['slug'], 'pediatric-speech-therapist')
+
+        # Toggle again removes it
+        unsave_resp = self.client.post(
+            self.toggle_saved_url,
+            {'vacancy_id': str(self.active_vacancy.id)},
+            format='json',
+        )
+        self.assertEqual(unsave_resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(unsave_resp.data['saved'])
+        self.assertEqual(SavedJob.objects.count(), 0)
+
+        # Cannot save inactive vacancy
+        inactive_resp = self.client.post(
+            self.toggle_saved_url,
+            {'vacancy_id': str(self.closed_vacancy.id)},
+            format='json',
+        )
+        self.assertEqual(inactive_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_apply_uses_profile_and_resume_and_blocks_duplicates(self):
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            with override_settings(MEDIA_ROOT=tmp_dir):
+                self.profile.resume = SimpleUploadedFile(
+                    'aarav-cv.pdf',
+                    b'%PDF-1.4 resume',
+                    content_type='application/pdf',
+                )
+                self.profile.save(update_fields=['resume'])
+
+                apply_resp = self.client.post(
+                    self.applications_url,
+                    {
+                        'vacancy_id': str(self.active_vacancy.id),
+                        'cover_note': '6 years pediatric AAC experience.',
+                    },
+                    format='json',
+                )
+                self.assertEqual(apply_resp.status_code, status.HTTP_201_CREATED)
+                self.assertEqual(apply_resp.data['applicant_name'], 'Aarav Sharma')
+                self.assertEqual(apply_resp.data['applicant_email'], 'applicant.slp@example.com')
+                self.assertEqual(apply_resp.data['cover_note'], '6 years pediatric AAC experience.')
+                self.assertTrue(apply_resp.data['resume_name'].endswith('.pdf'))
+                self.assertEqual(JobApplication.objects.count(), 1)
+
+                # Duplicate application blocked
+                dup_resp = self.client.post(
+                    self.applications_url,
+                    {'vacancy_id': str(self.active_vacancy.id), 'cover_note': 'Trying again'},
+                    format='json',
+                )
+                self.assertEqual(dup_resp.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn('already applied', dup_resp.data['detail'].lower())
+                self.assertEqual(JobApplication.objects.count(), 1)
+
+                # Inactive vacancy blocked
+                closed_resp = self.client.post(
+                    self.applications_url,
+                    {'vacancy_id': str(self.closed_vacancy.id)},
+                    format='json',
+                )
+                self.assertEqual(closed_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+                # Applications list returns the submitted application
+                list_resp = self.client.get(self.applications_url)
+                self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+                self.assertEqual(len(list_resp.data), 1)
+                self.assertEqual(list_resp.data[0]['vacancy_detail']['id'], str(self.active_vacancy.id))
+
+    def test_unverified_therapist_blocked_from_saved_jobs_and_applications(self):
+        self.profile.is_verified = False
+        self.profile.save(update_fields=['is_verified'])
+
+        self.assertEqual(self.client.get(self.saved_jobs_url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            self.client.post(self.toggle_saved_url, {'vacancy_id': str(self.active_vacancy.id)}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(self.applications_url, {'vacancy_id': str(self.active_vacancy.id)}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
 
 
 

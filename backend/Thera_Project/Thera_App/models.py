@@ -367,6 +367,46 @@ class TherapistOTP(models.Model):
         return f"OTP for {self.therapist.user.email} ({self.channel})"
 
 
+class SavedJob(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    therapist = models.ForeignKey(TherapistProfile, on_delete=models.CASCADE, related_name='saved_jobs')
+    vacancy = models.ForeignKey(Vacancy, on_delete=models.CASCADE, related_name='saved_by')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('therapist', 'vacancy')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.therapist.user.email} saved {self.vacancy.title}"
+
+
+class JobApplication(models.Model):
+    STATUS_CHOICES = [
+        ('submitted', 'Submitted'),
+        ('reviewed', 'Reviewed'),
+        ('shortlisted', 'Shortlisted'),
+        ('rejected', 'Rejected'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    therapist = models.ForeignKey(TherapistProfile, on_delete=models.CASCADE, related_name='job_applications')
+    vacancy = models.ForeignKey(Vacancy, on_delete=models.CASCADE, related_name='applications')
+    cover_note = models.TextField(blank=True, null=True)
+    resume_snapshot = models.CharField(max_length=500, blank=True, null=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='submitted')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('therapist', 'vacancy')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.therapist.user.email} -> {self.vacancy.title} ({self.status})"
+
+
+
 
 
 

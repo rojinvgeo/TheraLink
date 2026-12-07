@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -412,6 +412,55 @@ class TherapistAdminSerializer(serializers.ModelSerializer):
 
     def get_certificates_count(self, obj):
         return obj.certificates.count()
+
+
+class SavedJobSerializer(serializers.ModelSerializer):
+    vacancy_detail = VacancySerializer(source='vacancy', read_only=True)
+
+    class Meta:
+        model = SavedJob
+        fields = ['id', 'vacancy', 'vacancy_detail', 'created_at']
+        read_only_fields = ['id', 'vacancy_detail', 'created_at']
+
+
+class JobApplicationSerializer(serializers.ModelSerializer):
+    vacancy_detail = VacancySerializer(source='vacancy', read_only=True)
+    resume_url = serializers.SerializerMethodField()
+    resume_name = serializers.SerializerMethodField()
+    applicant_name = serializers.SerializerMethodField()
+    applicant_email = serializers.EmailField(source='therapist.user.email', read_only=True)
+    applicant_phone = serializers.CharField(source='therapist.phone_number', read_only=True)
+
+    class Meta:
+        model = JobApplication
+        fields = [
+            'id', 'vacancy', 'vacancy_detail', 'cover_note',
+            'resume_snapshot', 'resume_url', 'resume_name',
+            'applicant_name', 'applicant_email', 'applicant_phone',
+            'status', 'created_at', 'updated_at',
+        ]
+        read_only_fields = [
+            'id', 'vacancy_detail', 'resume_snapshot', 'resume_url', 'resume_name',
+            'applicant_name', 'applicant_email', 'applicant_phone',
+            'status', 'created_at', 'updated_at',
+        ]
+
+    def get_applicant_name(self, obj):
+        return f"{obj.therapist.user.first_name} {obj.therapist.user.last_name}".strip() or obj.therapist.user.email
+
+    def get_resume_url(self, obj):
+        if not obj.therapist.resume:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(obj.therapist.resume.url) if request else obj.therapist.resume.url
+
+    def get_resume_name(self, obj):
+        import os
+        if obj.resume_snapshot:
+            return os.path.basename(obj.resume_snapshot)
+        if obj.therapist.resume:
+            return os.path.basename(obj.therapist.resume.name)
+        return None
 
 
 

@@ -1,4 +1,6 @@
 import { apiRequest } from './client';
+import { mapBackendVacancy } from './vacancies';
+import type { Vacancy } from '../features/vacancies/vacancyTypes';
 
 export type TherapistVerificationStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
 
@@ -239,4 +241,83 @@ export async function getTherapistDashboard(): Promise<TherapistDashboardRespons
   return apiRequest<TherapistDashboardResponse>('/therapist/dashboard/', {
     method: 'GET',
   });
+}
+
+export interface SavedJobItem {
+  id: string;
+  vacancy: string;
+  vacancy_detail: Vacancy;
+  created_at: string;
+}
+
+export interface ToggleSavedJobResponse {
+  saved: boolean;
+  vacancy_id: string;
+  saved_job?: SavedJobItem;
+}
+
+export interface JobApplicationItem {
+  id: string;
+  vacancy: string;
+  vacancy_detail: Vacancy;
+  cover_note: string | null;
+  resume_snapshot: string | null;
+  resume_url: string | null;
+  resume_name: string | null;
+  applicant_name: string;
+  applicant_email: string;
+  applicant_phone: string;
+  status: 'submitted' | 'reviewed' | 'shortlisted' | 'rejected';
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getTherapistSavedJobs(): Promise<SavedJobItem[]> {
+  const data = await apiRequest<any[]>('/therapist/saved-jobs/', { method: 'GET' });
+  return data.map((item) => ({
+    ...item,
+    vacancy_detail: mapBackendVacancy(item.vacancy_detail),
+  }));
+}
+
+export async function toggleTherapistSavedJob(vacancyId: string): Promise<ToggleSavedJobResponse> {
+  const res = await apiRequest<any>('/therapist/saved-jobs/toggle/', {
+    method: 'POST',
+    body: JSON.stringify({ vacancy_id: vacancyId }),
+  });
+  return {
+    saved: Boolean(res.saved),
+    vacancy_id: res.vacancy_id,
+    saved_job: res.saved_job
+      ? {
+          ...res.saved_job,
+          vacancy_detail: mapBackendVacancy(res.saved_job.vacancy_detail),
+        }
+      : undefined,
+  };
+}
+
+export async function getTherapistApplications(): Promise<JobApplicationItem[]> {
+  const data = await apiRequest<any[]>('/therapist/applications/', { method: 'GET' });
+  return data.map((item) => ({
+    ...item,
+    vacancy_detail: mapBackendVacancy(item.vacancy_detail),
+  }));
+}
+
+export async function applyToVacancy(
+  vacancyId: string,
+  coverNote?: string
+): Promise<JobApplicationItem> {
+  const res = await apiRequest<any>('/therapist/applications/', {
+    method: 'POST',
+    body: JSON.stringify({
+      vacancy_id: vacancyId,
+      cover_note: coverNote?.trim() || '',
+    }),
+  });
+  return {
+    ...res,
+    vacancy_detail: mapBackendVacancy(res.vacancy_detail),
+  };
 }

@@ -2,7 +2,7 @@ import { apiRequest } from './client';
 import type { Vacancy, VacancyQueryParams } from '../features/vacancies/vacancyTypes';
 
 // Helper to convert snake_case backend vacancy to camelCase frontend vacancy
-function mapBackendToFrontend(v: any): Vacancy {
+export function mapBackendVacancy(v: any): Vacancy {
   return {
     id: v.id,
     title: v.title,
@@ -52,7 +52,7 @@ export async function getVacancies(
     if (qs) endpoint += `?${qs}`;
   }
   const data = await apiRequest<any[]>(endpoint);
-  return data.map(mapBackendToFrontend);
+  return data.map(mapBackendVacancy);
 }
 
 export async function createVacancy(input: Omit<Vacancy, 'id' | 'postedAt'>): Promise<Vacancy[]> {

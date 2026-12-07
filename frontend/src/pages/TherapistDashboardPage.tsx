@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UserCheck, ShieldCheck, LogOut, Briefcase, Users, Mail, Phone, RefreshCw, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { UserCheck, ShieldCheck, LogOut, Briefcase, Users, Mail, Phone, RefreshCw, Clock, AlertTriangle, CheckCircle2, Search, Bookmark, Send } from 'lucide-react';
 import { Card, Button, Badge, Alert } from '../components/ui';
 import { getTherapistDashboard, logoutTherapist } from '../api/therapists';
-import type { TherapistUser, TherapistProfileData, TherapistVerificationStatus } from '../api/therapists';
+import type { TherapistUser, TherapistProfileData, TherapistVerificationStatus, SavedJobItem, JobApplicationItem } from '../api/therapists';
 import { TherapistProfileEditor } from '../features/therapist/TherapistProfileEditor';
+import { TherapistJobsPanel, loadTherapistJobLists } from '../features/therapist/TherapistJobsPanel';
+import type { TherapistJobsTab } from '../features/therapist/TherapistJobsPanel';
 
 function getVerificationBadgeMeta(status: TherapistVerificationStatus) {
   switch (status) {
@@ -27,6 +29,12 @@ export default function TherapistDashboardPage(): ReactNode {
   const [profile, setProfile] = useState<TherapistProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [dashboardTab, setDashboardTab] = useState<'profile' | TherapistJobsTab>('profile');
+  const [savedJobs, setSavedJobs] = useState<SavedJobItem[]>([]);
+  const [applications, setApplications] = useState<JobApplicationItem[]>([]);
+  const [hasLoadedJobLists, setHasLoadedJobLists] = useState(false);
+  const [isLoadingJobLists, setIsLoadingJobLists] = useState(false);
+  const [jobListsError, setJobListsError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,6 +55,30 @@ export default function TherapistDashboardPage(): ReactNode {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (dashboardTab === 'profile' || hasLoadedJobLists || !therapist) return;
+    let cancelled = false;
+    setIsLoadingJobLists(true);
+    setJobListsError(null);
+    loadTherapistJobLists()
+      .then((res) => {
+        if (!cancelled) {
+          setSavedJobs(res.savedJobs);
+          setApplications(res.applications);
+          setHasLoadedJobLists(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setJobListsError('Unable to load your saved jobs and applications.');
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingJobLists(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dashboardTab, hasLoadedJobLists, therapist]);
 
   const handleProfileUpdate = (updated: TherapistProfileData) => {
     setProfile(updated);
@@ -129,10 +161,10 @@ export default function TherapistDashboardPage(): ReactNode {
               <div className="flex flex-wrap gap-3">
                 <Button
                   variant="purple"
-                  onClick={() => navigate('/vacancies')}
+                  onClick={() => setDashboardTab('find')}
                   icon={<Briefcase size={16} />}
                 >
-                  Browse Vacancies
+                  Find Jobs
                 </Button>
                 <Button
                   variant="outline"
@@ -144,102 +176,157 @@ export default function TherapistDashboardPage(): ReactNode {
               </div>
             </Card>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Card className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col gap-2">
-                <h2 className="font-display text-lg font-bold text-slate-900">
-                  Account Status
-                </h2>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Your therapist account has completed OTP verification. You are ready to explore active placement openings and manage future profile updates.
-                </p>
-              </Card>
+            <nav
+              aria-label="Therapist dashboard sections"
+              className="flex flex-wrap gap-2 border-b border-slate-200 pb-3"
+            >
+              <Button
+                variant={dashboardTab === 'profile' ? 'purple' : 'outline'}
+                size="sm"
+                onClick={() => setDashboardTab('profile')}
+                icon={<UserCheck size={15} />}
+              >
+                Profile &amp; Verification
+              </Button>
+              <Button
+                variant={dashboardTab === 'find' ? 'purple' : 'outline'}
+                size="sm"
+                onClick={() => setDashboardTab('find')}
+                icon={<Search size={15} />}
+              >
+                Find Jobs
+              </Button>
+              <Button
+                variant={dashboardTab === 'saved' ? 'purple' : 'outline'}
+                size="sm"
+                onClick={() => setDashboardTab('saved')}
+                icon={<Bookmark size={15} />}
+              >
+                {savedJobs.length > 0 ? `Saved Jobs (${savedJobs.length})` : 'Saved Jobs'}
+              </Button>
+              <Button
+                variant={dashboardTab === 'applications' ? 'purple' : 'outline'}
+                size="sm"
+                onClick={() => setDashboardTab('applications')}
+                icon={<Send size={15} />}
+              >
+                {applications.length > 0 ? `Applications (${applications.length})` : 'Applications'}
+              </Button>
+            </nav>
 
-              <Card className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col gap-2">
-                <h2 className="font-display text-lg font-bold text-slate-900">
-                  Placement Support
-                </h2>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Explore open clinical, school, and home-health roles on the Vacancies board or connect with coordinators directly.
-                </p>
-              </Card>
-            </div>
-
-            {profile && (
+            {dashboardTab === 'profile' ? (
               <>
-                <Card className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col gap-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <h2 className="font-display text-lg font-bold text-slate-900">
-                        Profile Completion &amp; Credential Verification
-                      </h2>
-                      <p className="text-sm text-slate-600">
-                        Complete all sections so partner centres can review your full clinical profile.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3 flex-wrap">
-                      {(() => {
-                        const meta = getVerificationBadgeMeta(profile.verification_status || 'pending');
-                        return (
-                          <Badge variant={meta.variant} icon={meta.icon}>
-                            {meta.label}
-                          </Badge>
-                        );
-                      })()}
-                      <span className="text-sm font-bold text-slate-900">
-                        {profile.completion_percentage ?? 0}% Complete
-                      </span>
-                    </div>
-                  </div>
-
-                  <div
-                    className="w-full h-3 bg-slate-100 rounded-full overflow-hidden"
-                    role="progressbar"
-                    aria-label="Profile completion"
-                    aria-valuenow={profile.completion_percentage ?? 0}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                  >
-                    <div
-                      className="h-full bg-accent-purple transition-all duration-300 rounded-full"
-                      style={{ width: `${profile.completion_percentage ?? 0}%` }}
-                    />
-                  </div>
-
-                  {profile.verification_notes && (
-                    <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                      Reviewer Note: {profile.verification_notes}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <Card className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col gap-2">
+                    <h2 className="font-display text-lg font-bold text-slate-900">
+                      Account Status
+                    </h2>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      Your therapist account has completed OTP verification. You are ready to explore active placement openings and manage future profile updates.
                     </p>
-                  )}
+                  </Card>
 
-                  {profile.missing_fields && profile.missing_fields.length > 0 ? (
-                    <div className="flex flex-col gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        Missing Items ({profile.missing_fields.length})
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {profile.missing_fields.map((item) => (
-                          <span
-                            key={item}
-                            className="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
-                          >
-                            {item}
+                  <Card className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col gap-2">
+                    <h2 className="font-display text-lg font-bold text-slate-900">
+                      Placement Support
+                    </h2>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      Explore open clinical, school, and home-health roles on the Vacancies board or connect with coordinators directly.
+                    </p>
+                  </Card>
+                </div>
+
+                {profile && (
+                  <>
+                    <Card className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col gap-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <h2 className="font-display text-lg font-bold text-slate-900">
+                            Profile Completion &amp; Credential Verification
+                          </h2>
+                          <p className="text-sm text-slate-600">
+                            Complete all sections so partner centres can review your full clinical profile.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 flex-wrap">
+                          {(() => {
+                            const meta = getVerificationBadgeMeta(profile.verification_status || 'pending');
+                            return (
+                              <Badge variant={meta.variant} icon={meta.icon}>
+                                {meta.label}
+                              </Badge>
+                            );
+                          })()}
+                          <span className="text-sm font-bold text-slate-900">
+                            {profile.completion_percentage ?? 0}% Complete
                           </span>
-                        ))}
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="text-xs font-semibold text-accent-teal inline-flex items-center gap-1.5">
-                      <CheckCircle2 size={15} />
-                      <span>All profile sections and documents are complete.</span>
-                    </div>
-                  )}
-                </Card>
 
-                <TherapistProfileEditor
-                  profile={profile}
-                  onProfileChange={handleProfileUpdate}
-                />
+                      <div
+                        className="w-full h-3 bg-slate-100 rounded-full overflow-hidden"
+                        role="progressbar"
+                        aria-label="Profile completion"
+                        aria-valuenow={profile.completion_percentage ?? 0}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div
+                          className="h-full bg-accent-purple transition-all duration-300 rounded-full"
+                          style={{ width: `${profile.completion_percentage ?? 0}%` }}
+                        />
+                      </div>
+
+                      {profile.verification_notes && (
+                        <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                          Reviewer Note: {profile.verification_notes}
+                        </p>
+                      )}
+
+                      {profile.missing_fields && profile.missing_fields.length > 0 ? (
+                        <div className="flex flex-col gap-2">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            Missing Items ({profile.missing_fields.length})
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {profile.missing_fields.map((item) => (
+                              <span
+                                key={item}
+                                className="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                              >
+                                {item}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-xs font-semibold text-accent-teal inline-flex items-center gap-1.5">
+                          <CheckCircle2 size={15} />
+                          <span>All profile sections and documents are complete.</span>
+                        </div>
+                      )}
+                    </Card>
+
+                    <TherapistProfileEditor
+                      profile={profile}
+                      onProfileChange={handleProfileUpdate}
+                    />
+                  </>
+                )}
               </>
+            ) : (
+              <TherapistJobsPanel
+                activeTab={dashboardTab}
+                therapist={therapist}
+                profile={profile}
+                savedJobs={savedJobs}
+                applications={applications}
+                isLoadingLists={isLoadingJobLists}
+                listsError={jobListsError}
+                onSavedJobsChange={setSavedJobs}
+                onApplicationsChange={setApplications}
+                onSwitchTab={setDashboardTab}
+              />
             )}
           </>
         ) : null}

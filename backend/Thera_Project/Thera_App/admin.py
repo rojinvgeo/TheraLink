@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile
+from .models import Inquiry, Vacancy, PartnerProfile, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, SavedJob, JobApplication
 
 class PartnerProfileInline(admin.StackedInline):
     model = PartnerProfile
@@ -110,4 +110,17 @@ class TherapistProfileAdmin(admin.ModelAdmin):
     list_filter = ('is_verified', 'verification_status', 'created_at')
     list_editable = ('verification_status',)
     search_fields = ('user__email', 'user__first_name', 'user__last_name', 'phone_number', 'license_number')
+
+
+@admin.register(SavedJob)
+class SavedJobAdmin(admin.ModelAdmin):
+    list_display = ('therapist', 'vacancy', 'created_at')
+    search_fields = ('therapist__user__email', 'vacancy__title')
+
+
+@admin.register(JobApplication)
+class JobApplicationAdmin(admin.ModelAdmin):
+    list_display = ('therapist', 'vacancy', 'status', 'created_at')
+    list_filter = ('status', 'created_at')
+    search_fields = ('therapist__user__email', 'vacancy__title', 'cover_note')
 
