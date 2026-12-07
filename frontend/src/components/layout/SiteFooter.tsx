@@ -50,6 +50,9 @@ export function SiteFooter(): ReactNode {
             <Link to="/for-organizations" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Organizations</Link>
             <Link to="/for-families" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Families</Link>
             <Link to="/for-therapists" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Therapists</Link>
+            <Link to="/career-network" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Career Network</Link>
+            <Link to="/faqs" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>FAQs</Link>
+            <Link to="/blog" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Blog &amp; Articles</Link>
           </div>
         </div>
       </div>

@@ -16,7 +16,11 @@ import {
   RecruitmentPartnerPlanPage,
   PartnerAuthPage,
   PartnerDashboardPage,
-  PartnerCentresPage
+  PartnerCentresPage,
+  FaqsPage,
+  CareerNetworkPage,
+  BlogListPage,
+  BlogDetailPage
 } from './pages';
 import { Showcase } from './components/ui';
 import { PartnerProtectedRoute } from './components/auth/PartnerProtectedRoute';
@@ -32,6 +36,10 @@ export default function App(): ReactNode {
         <Route path="/for-therapists" element={<PageShell title="For Therapists"><TherapistsPage /></PageShell>} />
         <Route path="/vacancies" element={<PageShell title="Active Placements & Openings"><VacanciesPage /></PageShell>} />
         <Route path="/partner-centres" element={<PageShell title="Partner Centres"><PartnerCentresPage /></PageShell>} />
+        <Route path="/faqs" element={<PageShell title="Frequently Asked Questions"><FaqsPage /></PageShell>} />
+        <Route path="/career-network" element={<PageShell title="Career Network"><CareerNetworkPage /></PageShell>} />
+        <Route path="/blog" element={<PageShell title="Blog & Articles"><BlogListPage /></PageShell>} />
+        <Route path="/blog/:slug" element={<PageShell title="Article"><BlogDetailPage /></PageShell>} />
         <Route path="/recruitment-partner-plan" element={<PageShell title="Recruitment Partner Program"><RecruitmentPartnerPlanPage /></PageShell>} />
         <Route path="/partner/register" element={<PageShell title="Partner Registration"><PartnerAuthPage initialMode="register" /></PageShell>} />
         <Route path="/partner/login" element={<PageShell title="Partner Sign In"><PartnerAuthPage initialMode="login" /></PageShell>} />

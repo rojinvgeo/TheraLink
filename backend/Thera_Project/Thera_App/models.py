@@ -246,4 +246,48 @@ class PartnerCentre(models.Model):
         return f"{self.name} - {self.location}"
 
 
+class FAQ(models.Model):
+    CATEGORY_CHOICES = [
+        ('therapists', 'Therapists'),
+        ('centres', 'Child Development Centres'),
+        ('partners', 'Referral Partners'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES)
+    question = models.CharField(max_length=255)
+    answer = models.TextField()
+    display_order = models.IntegerField(default=0)
+    is_published = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "FAQ"
+        verbose_name_plural = "FAQs"
+        ordering = ['category', 'display_order', 'created_at']
+
+    def __str__(self):
+        return f"[{self.get_category_display()}] {self.question}"
+
+
+class BlogArticle(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=255, unique=True)
+    category = models.CharField(max_length=100)
+    summary = models.TextField()
+    content = models.TextField()
+    is_published = models.BooleanField(default=False)
+    published_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-published_at', '-created_at']
+
+    def __str__(self):
+        return self.title
+
+
+
 

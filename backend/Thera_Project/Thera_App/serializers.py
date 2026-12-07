@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -191,5 +191,18 @@ class PartnerCentreSerializer(serializers.ModelSerializer):
     class Meta:
         model = PartnerCentre
         fields = ['id', 'name', 'location', 'logo_url', 'description', 'display_order', 'created_at']
+
+
+class FAQSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FAQ
+        fields = ['id', 'category', 'question', 'answer', 'display_order']
+
+
+class BlogArticleSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BlogArticle
+        fields = ['id', 'title', 'slug', 'category', 'summary', 'content', 'published_at', 'created_at']
+
 
 

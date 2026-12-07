@@ -14,13 +14,14 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
     PaymentVerifySerializer, PaymentRetrySerializer,
     CandidateSerializer, CandidateRequestSerializer, PartnerProfileUpdateSerializer,
-    TestimonialSerializer, PartnerCentreSerializer
+    TestimonialSerializer, PartnerCentreSerializer,
+    FAQSerializer, BlogArticleSerializer
 )
 
 # 1. Public Inquiries Create View
@@ -547,4 +548,46 @@ class TestimonialListView(generics.ListAPIView):
 class PartnerCentreListView(generics.ListAPIView):
     queryset = PartnerCentre.objects.filter(is_verified=True)
     serializer_class = PartnerCentreSerializer
+
+
+# 19. Public FAQs List View (published only)
+class FAQListView(generics.ListAPIView):
+    serializer_class = FAQSerializer
+
+    def get_queryset(self):
+        queryset = FAQ.objects.filter(is_published=True)
+        category = (self.request.query_params.get('category') or '').strip()
+        if category:
+            queryset = queryset.filter(category=category)
+        return queryset
+
+
+# 20. Public Blog Articles List & Detail Views (published only)
+def _published_blog_queryset():
+    now = timezone.now()
+    return (
+        BlogArticle.objects.filter(is_published=True)
+        .filter(Q(published_at__isnull=True) | Q(published_at__lte=now))
+        .order_by(Coalesce('published_at', 'created_at').desc(), '-created_at')
+    )
+
+
+class BlogArticleListView(generics.ListAPIView):
+    serializer_class = BlogArticleSerializer
+
+    def get_queryset(self):
+        queryset = _published_blog_queryset()
+        category = (self.request.query_params.get('category') or '').strip()
+        if category:
+            queryset = queryset.filter(category__iexact=category)
+        return queryset
+
+
+class BlogArticleDetailView(generics.RetrieveAPIView):
+    serializer_class = BlogArticleSerializer
+    lookup_field = 'slug'
+
+    def get_queryset(self):
+        return _published_blog_queryset()
+
 

@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, Testimonial, PartnerCentre
+from .models import Inquiry, Vacancy, PartnerProfile, Testimonial, PartnerCentre, FAQ, BlogArticle
 
 class PartnerProfileInline(admin.StackedInline):
     model = PartnerProfile
@@ -87,4 +87,19 @@ class PartnerCentreAdmin(admin.ModelAdmin):
     list_display = ('name', 'location', 'is_verified', 'display_order', 'created_at')
     list_filter = ('is_verified', 'created_at')
     search_fields = ('name', 'location', 'description')
+
+
+@admin.register(FAQ)
+class FAQAdmin(admin.ModelAdmin):
+    list_display = ('question', 'category', 'is_published', 'display_order', 'created_at')
+    list_filter = ('category', 'is_published')
+    search_fields = ('question', 'answer')
+
+
+@admin.register(BlogArticle)
+class BlogArticleAdmin(admin.ModelAdmin):
+    list_display = ('title', 'slug', 'category', 'is_published', 'published_at', 'created_at')
+    list_filter = ('is_published', 'category', 'published_at')
+    search_fields = ('title', 'slug', 'category', 'summary', 'content')
+    prepopulated_fields = {'slug': ('title',)}
 

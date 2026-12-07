@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -620,6 +620,110 @@ class ShowcaseAPITests(APITestCase):
         res2 = self.client.post(self.centres_url, {'name': 'X', 'location': 'Y'}, format='json')
         self.assertEqual(res1.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertEqual(res2.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+class ContentAPITests(APITestCase):
+    def setUp(self):
+        from datetime import timedelta
+
+        self.faq_url = reverse('faq-list')
+        self.blog_url = reverse('blog-list')
+        now = timezone.now()
+
+        self.pub_faq = FAQ.objects.create(
+            category='therapists',
+            question='Published therapist question?',
+            answer='Published answer.',
+            display_order=10,
+            is_published=True,
+        )
+        self.draft_faq = FAQ.objects.create(
+            category='partners',
+            question='Hidden draft FAQ?',
+            answer='Should not be returned.',
+            display_order=1,
+            is_published=False,
+        )
+
+        self.older_post = BlogArticle.objects.create(
+            title='Preparing Your Pediatric SLP Portfolio',
+            slug='preparing-pediatric-slp-portfolio',
+            category='Career Advice',
+            summary='Checklist for showcasing pediatric speech credentials.',
+            content='Full guide paragraph one.\n\nFull guide paragraph two.',
+            is_published=True,
+            published_at=now - timedelta(days=2),
+        )
+        self.newer_post = BlogArticle.objects.create(
+            title='Transitioning to School-Based Therapy',
+            slug='transitioning-school-based-therapy',
+            category='Practice Insights',
+            summary='Key differences in caseload and IEP coordination.',
+            content='Detailed school-based practice advice.',
+            is_published=True,
+            published_at=now - timedelta(hours=3),
+        )
+        self.draft_post = BlogArticle.objects.create(
+            title='Unpublished Draft Article',
+            slug='unpublished-draft-article',
+            category='Career Advice',
+            summary='Draft summary.',
+            content='Draft body.',
+            is_published=False,
+        )
+        self.future_post = BlogArticle.objects.create(
+            title='Scheduled Future Article',
+            slug='scheduled-future-article',
+            category='Career Advice',
+            summary='Future summary.',
+            content='Future body.',
+            is_published=True,
+            published_at=now + timedelta(days=3),
+        )
+
+    def test_public_faqs_published_only_and_category_filter(self):
+        response = self.client.get(self.faq_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        questions = [item['question'] for item in response.data]
+        self.assertIn(self.pub_faq.question, questions)
+        self.assertNotIn(self.draft_faq.question, questions)
+
+        # Seeded migration provides all three groups
+        categories = {item['category'] for item in response.data}
+        self.assertEqual(categories, {'therapists', 'centres', 'partners'})
+
+        centres_resp = self.client.get(self.faq_url, {'category': 'centres'})
+        self.assertEqual(centres_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(len(centres_resp.data) >= 1)
+        self.assertTrue(all(item['category'] == 'centres' for item in centres_resp.data))
+
+    def test_public_blog_list_published_only_and_detail(self):
+        response = self.client.get(self.blog_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item['slug'] for item in response.data],
+            [self.newer_post.slug, self.older_post.slug],
+        )
+
+        cat_resp = self.client.get(self.blog_url, {'category': 'Career Advice'})
+        self.assertEqual([item['slug'] for item in cat_resp.data], [self.older_post.slug])
+
+        detail_resp = self.client.get(reverse('blog-detail', kwargs={'slug': self.older_post.slug}))
+        self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_resp.data['title'], self.older_post.title)
+
+        draft_detail = self.client.get(reverse('blog-detail', kwargs={'slug': self.draft_post.slug}))
+        self.assertEqual(draft_detail.status_code, status.HTTP_404_NOT_FOUND)
+
+        future_detail = self.client.get(reverse('blog-detail', kwargs={'slug': self.future_post.slug}))
+        self.assertEqual(future_detail.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_public_content_writes_disallowed(self):
+        res1 = self.client.post(self.faq_url, {'category': 'therapists', 'question': 'Q', 'answer': 'A'}, format='json')
+        res2 = self.client.post(self.blog_url, {'title': 'T', 'slug': 't', 'category': 'C', 'summary': 'S', 'content': 'B'}, format='json')
+        self.assertEqual(res1.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(res2.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
 
 
 

@@ -13,5 +13,9 @@ export { default as RecruitmentPartnerPlanPage } from './RecruitmentPartnerPlanP
 export { default as PartnerAuthPage } from './PartnerAuthPage';
 export { default as PartnerDashboardPage } from './PartnerDashboardPage';
 export { default as PartnerCentresPage } from './PartnerCentresPage';
+export { default as FaqsPage } from './FaqsPage';
+export { default as CareerNetworkPage } from './CareerNetworkPage';
+export { default as BlogListPage } from './BlogListPage';
+export { default as BlogDetailPage } from './BlogDetailPage';
 
 
