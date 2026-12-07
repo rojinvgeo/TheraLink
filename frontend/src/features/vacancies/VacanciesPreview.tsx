@@ -13,8 +13,11 @@ interface VacanciesPreviewProps {
 export function VacanciesPreview({ vacancies }: VacanciesPreviewProps): ReactNode {
   const navigate = useNavigate();
 
-  // Show at most 3 vacancies in the preview
-  const previewVacancies = vacancies.slice(0, 3);
+  // Show at most 3 vacancies in the preview, prioritizing Featured Jobs
+  const previewVacancies = [
+    ...vacancies.filter((v) => v.isFeatured),
+    ...vacancies.filter((v) => !v.isFeatured),
+  ].slice(0, 3);
 
   return (
     <motion.section

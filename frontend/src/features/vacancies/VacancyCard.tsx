@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Briefcase, ArrowRight } from 'lucide-react';
+import { MapPin, Briefcase, ArrowRight, Star, Stethoscope } from 'lucide-react';
 import { Card, Button, Badge } from '../../components/ui';
 import type { Vacancy } from './vacancyTypes';
 
@@ -32,12 +32,23 @@ export function VacancyCard({ vacancy }: VacancyCardProps): ReactNode {
     navigate(`/contact?type=therapist&vacancy=${vacancy.slug}`);
   };
 
+  const cardHighlightClasses = vacancy.isFeatured
+    ? 'border-2 border-accent-orange/45 bg-gradient-to-b from-orange-50/40 via-white to-white shadow-md hover:border-accent-orange/70'
+    : 'bg-white hover:border-accent-purple/40 hover:shadow-purple-500/5';
+
   return (
-    <Card hoverable className="flex flex-col h-full bg-white p-6 justify-between transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:border-accent-purple/40 hover:shadow-purple-500/5">
+    <Card hoverable className={`flex flex-col h-full p-6 justify-between transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl ${cardHighlightClasses}`}>
       <div className="flex flex-col gap-3">
-        <h3 className="font-display text-xl font-bold text-slate-900 leading-tight">
-          {vacancy.title}
-        </h3>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-display text-xl font-bold text-slate-900 leading-tight">
+            {vacancy.title}
+          </h3>
+          {vacancy.isFeatured && (
+            <Badge variant="orange" icon={<Star size={12} />} className="shrink-0">
+              Featured
+            </Badge>
+          )}
+        </div>
         
         <div className="flex flex-wrap gap-2 mb-2">
           {vacancy.location && (
@@ -48,6 +59,11 @@ export function VacancyCard({ vacancy }: VacancyCardProps): ReactNode {
           {vacancy.employmentType && (
             <Badge variant="purple" icon={<Briefcase size={12} />}>
               {getEmploymentTypeLabel(vacancy.employmentType)}
+            </Badge>
+          )}
+          {vacancy.specialisation && (
+            <Badge variant="teal" icon={<Stethoscope size={12} />}>
+              {vacancy.specialisation}
             </Badge>
           )}
         </div>

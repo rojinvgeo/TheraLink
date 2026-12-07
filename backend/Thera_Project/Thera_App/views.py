@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from django.utils import timezone
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.contrib.auth.models import User
 from django.conf import settings
 from rest_framework.views import APIView
@@ -28,18 +29,54 @@ class InquiryCreateView(generics.CreateAPIView):
     serializer_class = InquirySerializer
 
 
-# 2. Public Vacancies List View (active only)
+# 2. Public Vacancies List View (active only, searchable & filterable)
 class VacancyListView(generics.ListAPIView):
     serializer_class = VacancySerializer
 
     def get_queryset(self):
         now = timezone.now()
         # Filter for active vacancies where posted_at is past/null and closes_at is future/null
-        return Vacancy.objects.filter(status='active').filter(
+        queryset = Vacancy.objects.filter(status='active').filter(
             Q(posted_at__isnull=True) | Q(posted_at__lte=now)
         ).filter(
             Q(closes_at__isnull=True) | Q(closes_at__gte=now)
         )
+
+        params = self.request.query_params
+        search = (params.get('search') or params.get('q') or '').strip()
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(summary__icontains=search)
+                | Q(description__icontains=search)
+                | Q(requirements__icontains=search)
+                | Q(location__icontains=search)
+                | Q(specialisation__icontains=search)
+            )
+
+        location = (params.get('location') or '').strip()
+        if location:
+            queryset = queryset.filter(location__icontains=location)
+
+        employment_type = (params.get('employment_type') or '').strip()
+        if employment_type:
+            queryset = queryset.filter(employment_type__iexact=employment_type)
+
+        specialisation = (params.get('specialisation') or '').strip()
+        if specialisation:
+            queryset = queryset.filter(specialisation__icontains=specialisation)
+
+        featured = (params.get('featured') or '').strip().lower()
+        if featured in ('true', '1', 'yes'):
+            queryset = queryset.filter(is_featured=True)
+        elif featured in ('false', '0', 'no'):
+            queryset = queryset.filter(is_featured=False)
+
+        latest_dt = Coalesce('posted_at', 'created_at')
+        sort = (params.get('sort') or '').strip().lower()
+        if sort == 'latest':
+            return queryset.order_by(latest_dt.desc(), '-created_at')
+        return queryset.order_by('-is_featured', 'display_order', latest_dt.desc(), '-created_at')
 
 
 # 3. Staff Inquiry ViewSet (triage list & update notes/status)

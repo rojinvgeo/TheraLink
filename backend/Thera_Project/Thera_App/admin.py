@@ -62,9 +62,9 @@ class UserAdmin(BaseUserAdmin):
 
 @admin.register(Vacancy)
 class VacancyAdmin(admin.ModelAdmin):
-    list_display = ('title', 'slug', 'status', 'location', 'employment_type', 'posted_at', 'display_order')
-    list_filter = ('status', 'employment_type', 'posted_at')
-    search_fields = ('title', 'slug', 'location', 'summary', 'description')
+    list_display = ('title', 'slug', 'status', 'is_featured', 'specialisation', 'location', 'employment_type', 'posted_at', 'display_order')
+    list_filter = ('status', 'is_featured', 'employment_type', 'specialisation', 'posted_at')
+    search_fields = ('title', 'slug', 'specialisation', 'location', 'summary', 'description')
     prepopulated_fields = {'slug': ('title',)}
 
 @admin.register(Inquiry)

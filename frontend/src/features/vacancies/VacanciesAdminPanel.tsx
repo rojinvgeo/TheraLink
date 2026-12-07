@@ -1,6 +1,6 @@
 import type { ReactNode, FormEvent } from 'react';
 import { useState, useEffect } from 'react';
-import { Plus, Edit3, MapPin, Briefcase, X, FileText } from 'lucide-react';
+import { Plus, Edit3, MapPin, Briefcase, X, FileText, Star, Stethoscope } from 'lucide-react';
 import type { Vacancy } from './vacancyTypes';
 import { Card, Button, Badge } from '../../components/ui';
 
@@ -23,6 +23,8 @@ export function VacanciesAdminPanel({
   const [slug, setSlug] = useState('');
   const [location, setLocation] = useState('');
   const [employmentType, setEmploymentType] = useState<Vacancy['employmentType']>('full_time');
+  const [specialisation, setSpecialisation] = useState('');
+  const [isFeatured, setIsFeatured] = useState(false);
   const [status, setStatus] = useState<Vacancy['status']>('draft');
   const [summary, setSummary] = useState('');
   const [description, setDescription] = useState('');
@@ -45,6 +47,8 @@ export function VacanciesAdminPanel({
     setSlug('');
     setLocation('');
     setEmploymentType('full_time');
+    setSpecialisation('');
+    setIsFeatured(false);
     setStatus('draft');
     setSummary('');
     setDescription('');
@@ -58,6 +62,8 @@ export function VacanciesAdminPanel({
     setSlug(vacancy.slug);
     setLocation(vacancy.location || '');
     setEmploymentType(vacancy.employmentType || 'full_time');
+    setSpecialisation(vacancy.specialisation || '');
+    setIsFeatured(Boolean(vacancy.isFeatured));
     setStatus(vacancy.status || 'draft');
     setSummary(vacancy.summary);
     setDescription(vacancy.description || '');
@@ -80,6 +86,8 @@ export function VacanciesAdminPanel({
       slug: slug.trim(),
       location: location.trim() || undefined,
       employmentType,
+      specialisation: specialisation.trim() || undefined,
+      isFeatured,
       status,
       summary: summary.trim(),
       description: description.trim() || undefined,
@@ -265,6 +273,11 @@ export function VacanciesAdminPanel({
 
                 {/* Subtitle details */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', marginTop: '2px' }}>
+                  {vacancy.isFeatured && (
+                    <Badge variant="orange" icon={<Star size={12} />}>
+                      Featured
+                    </Badge>
+                  )}
                   {vacancy.location && (
                     <Badge variant="blue" icon={<MapPin size={12} />}>
                       {vacancy.location}
@@ -273,6 +286,11 @@ export function VacanciesAdminPanel({
                   {vacancy.employmentType && (
                     <Badge variant="purple" icon={<Briefcase size={12} />}>
                       {getEmploymentTypeLabel(vacancy.employmentType)}
+                    </Badge>
+                  )}
+                  {vacancy.specialisation && (
+                    <Badge variant="teal" icon={<Stethoscope size={12} />}>
+                      {vacancy.specialisation}
                     </Badge>
                   )}
                 </div>
@@ -517,28 +535,79 @@ export function VacanciesAdminPanel({
                   </div>
                 </div>
 
-                {/* Location */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <label htmlFor="vacancy-location" style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-text-secondary, #475569)' }}>
-                    Location
-                  </label>
-                  <input
-                    id="vacancy-location"
-                    type="text"
-                    placeholder="e.g. Brooklyn, NY (On-site) or Hybrid"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    style={{
-                      padding: '10px 12px',
-                      fontSize: '0.95rem',
-                      border: '1px solid var(--color-border-base, #e2e8f0)',
-                      borderRadius: '6px',
-                      outline: 'none',
-                      fontFamily: 'var(--font-sans)',
-                      backgroundColor: 'var(--color-canvas-base, #ffffff)',
-                    }}
-                  />
+                {/* Location & Specialisation */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 'var(--space-4)',
+                }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <label htmlFor="vacancy-location" style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-text-secondary, #475569)' }}>
+                      Location
+                    </label>
+                    <input
+                      id="vacancy-location"
+                      type="text"
+                      placeholder="e.g. Brooklyn, NY or Hybrid"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      style={{
+                        padding: '10px 12px',
+                        fontSize: '0.95rem',
+                        border: '1px solid var(--color-border-base, #e2e8f0)',
+                        borderRadius: '6px',
+                        outline: 'none',
+                        fontFamily: 'var(--font-sans)',
+                        backgroundColor: 'var(--color-canvas-base, #ffffff)',
+                      }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <label htmlFor="vacancy-specialisation" style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-text-secondary, #475569)' }}>
+                      Specialisation
+                    </label>
+                    <input
+                      id="vacancy-specialisation"
+                      type="text"
+                      placeholder="e.g. Speech Therapy"
+                      value={specialisation}
+                      onChange={(e) => setSpecialisation(e.target.value)}
+                      style={{
+                        padding: '10px 12px',
+                        fontSize: '0.95rem',
+                        border: '1px solid var(--color-border-base, #e2e8f0)',
+                        borderRadius: '6px',
+                        outline: 'none',
+                        fontFamily: 'var(--font-sans)',
+                        backgroundColor: 'var(--color-canvas-base, #ffffff)',
+                      }}
+                    />
+                  </div>
                 </div>
+
+                {/* Featured Toggle */}
+                <label
+                  htmlFor="vacancy-featured"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    fontSize: '0.9rem',
+                    fontWeight: 600,
+                    color: 'var(--color-text-primary, #0f172a)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    id="vacancy-featured"
+                    type="checkbox"
+                    checked={isFeatured}
+                    onChange={(e) => setIsFeatured(e.target.checked)}
+                    style={{ width: '16px', height: '16px', accentColor: '#8b5cf6' }}
+                  />
+                  <span>Mark as Featured Job (highlight on Homepage &amp; Vacancies)</span>
+                </label>
 
                 {/* Summary */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>

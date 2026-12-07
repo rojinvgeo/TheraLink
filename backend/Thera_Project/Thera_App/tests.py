@@ -152,6 +152,102 @@ class VacancyAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Vacancy.objects.filter(slug='behavioral-therapist').count(), 1)
 
+    def test_search_filter_featured_and_latest_ordering(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        now = timezone.now()
+        self.active_vacancy.posted_at = now - timedelta(days=5)
+        self.active_vacancy.location = "Bengaluru, India"
+        self.active_vacancy.employment_type = "full_time"
+        self.active_vacancy.specialisation = "Speech Therapy"
+        self.active_vacancy.is_featured = False
+        self.active_vacancy.save()
+
+        featured_older = Vacancy.objects.create(
+            title="Senior Occupational Therapist",
+            slug="senior-ot",
+            status="active",
+            location="Chennai, India",
+            employment_type="part_time",
+            specialisation="Occupational Therapy",
+            is_featured=True,
+            posted_at=now - timedelta(days=3),
+            summary="Pediatric OT clinic role.",
+        )
+        newest_non_featured = Vacancy.objects.create(
+            title="Behavioral Specialist",
+            slug="behavioral-specialist",
+            status="active",
+            location="Bengaluru, India",
+            employment_type="contract",
+            specialisation="Behavioral Therapy",
+            is_featured=False,
+            posted_at=now - timedelta(hours=2),
+            summary="In-home ABA placement.",
+        )
+        # Hidden vacancies matching search/featured must stay excluded
+        Vacancy.objects.create(
+            title="Closed Featured Therapist",
+            slug="closed-featured",
+            status="closed",
+            location="Bengaluru, India",
+            specialisation="Speech Therapy",
+            is_featured=True,
+            summary="Closed role.",
+        )
+        Vacancy.objects.create(
+            title="Future Therapist",
+            slug="future-therapist",
+            status="active",
+            location="Bengaluru, India",
+            is_featured=True,
+            posted_at=now + timedelta(days=2),
+            summary="Scheduled future role.",
+        )
+        Vacancy.objects.create(
+            title="Expired Therapist",
+            slug="expired-therapist",
+            status="active",
+            location="Bengaluru, India",
+            is_featured=True,
+            closes_at=now - timedelta(days=1),
+            summary="Expired role.",
+        )
+
+        # Default ordering puts featured first, then newest active roles
+        resp = self.client.get(self.list_url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [v['slug'] for v in resp.data],
+            [featured_older.slug, newest_non_featured.slug, self.active_vacancy.slug],
+        )
+
+        # sort=latest returns most recently posted active roles first
+        resp_latest = self.client.get(self.list_url, {'sort': 'latest'})
+        self.assertEqual(resp_latest.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [v['slug'] for v in resp_latest.data],
+            [newest_non_featured.slug, featured_older.slug, self.active_vacancy.slug],
+        )
+
+        # Keyword search across title / summary / specialisation
+        resp_search = self.client.get(self.list_url, {'search': 'Pediatric'})
+        self.assertEqual([v['slug'] for v in resp_search.data], [featured_older.slug])
+
+        # Filter by location, employment_type, specialisation, featured
+        resp_loc = self.client.get(self.list_url, {'location': 'Bengaluru'})
+        self.assertEqual(
+            {v['slug'] for v in resp_loc.data},
+            {self.active_vacancy.slug, newest_non_featured.slug},
+        )
+        resp_type = self.client.get(self.list_url, {'employment_type': 'contract'})
+        self.assertEqual([v['slug'] for v in resp_type.data], [newest_non_featured.slug])
+        resp_spec = self.client.get(self.list_url, {'specialisation': 'Speech Therapy'})
+        self.assertEqual([v['slug'] for v in resp_spec.data], [self.active_vacancy.slug])
+        resp_feat = self.client.get(self.list_url, {'featured': 'true'})
+        self.assertEqual([v['slug'] for v in resp_feat.data], [featured_older.slug])
+
 
 class PartnerRegistrationAPITests(APITestCase):
     def setUp(self):

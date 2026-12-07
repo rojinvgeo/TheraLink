@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { Vacancy } from '../features/vacancies/vacancyTypes';
+import type { Vacancy, VacancyQueryParams } from '../features/vacancies/vacancyTypes';
 
 // Helper to convert snake_case backend vacancy to camelCase frontend vacancy
 function mapBackendToFrontend(v: any): Vacancy {
@@ -9,9 +9,12 @@ function mapBackendToFrontend(v: any): Vacancy {
     slug: v.slug,
     location: v.location || undefined,
     employmentType: v.employment_type || undefined,
+    specialisation: v.specialisation || undefined,
+    isFeatured: Boolean(v.is_featured),
     summary: v.summary,
     description: v.description || undefined,
     postedAt: v.posted_at || undefined,
+    createdAt: v.created_at || undefined,
     status: v.status || undefined,
   };
 }
@@ -22,6 +25,8 @@ function mapFrontendToBackend(v: any): any {
   if (v.title !== undefined) mapped.title = v.title;
   if (v.slug !== undefined) mapped.slug = v.slug;
   if (v.location !== undefined) mapped.location = v.location || null;
+  if (v.specialisation !== undefined) mapped.specialisation = v.specialisation || null;
+  if (v.isFeatured !== undefined) mapped.is_featured = Boolean(v.isFeatured);
   if (v.summary !== undefined) mapped.summary = v.summary;
   if (v.description !== undefined) mapped.description = v.description || null;
   if (v.status !== undefined) mapped.status = v.status;
@@ -30,8 +35,22 @@ function mapFrontendToBackend(v: any): any {
   return mapped;
 }
 
-export async function getVacancies(publicOnly = true): Promise<Vacancy[]> {
-  const endpoint = publicOnly ? '/vacancies/' : '/admin/vacancies/';
+export async function getVacancies(
+  publicOnly = true,
+  filters?: VacancyQueryParams
+): Promise<Vacancy[]> {
+  let endpoint = publicOnly ? '/vacancies/' : '/admin/vacancies/';
+  if (publicOnly && filters) {
+    const params = new URLSearchParams();
+    if (filters.search?.trim()) params.set('search', filters.search.trim());
+    if (filters.location?.trim()) params.set('location', filters.location.trim());
+    if (filters.employmentType?.trim()) params.set('employment_type', filters.employmentType.trim());
+    if (filters.specialisation?.trim()) params.set('specialisation', filters.specialisation.trim());
+    if (filters.featured !== undefined) params.set('featured', String(filters.featured));
+    if (filters.sort && filters.sort !== 'default') params.set('sort', filters.sort);
+    const qs = params.toString();
+    if (qs) endpoint += `?${qs}`;
+  }
   const data = await apiRequest<any[]>(endpoint);
   return data.map(mapBackendToFrontend);
 }
