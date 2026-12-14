@@ -1,13 +1,15 @@
 import type { ReactNode } from 'react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UserCheck, ShieldCheck, LogOut, Briefcase, Users, Mail, Phone, RefreshCw, Clock, AlertTriangle, CheckCircle2, Search, Bookmark, Send } from 'lucide-react';
+import { UserCheck, ShieldCheck, LogOut, Briefcase, Users, Mail, Phone, RefreshCw, Clock, AlertTriangle, CheckCircle2, Search, Bookmark, Send, Bell, Settings } from 'lucide-react';
 import { Card, Button, Badge, Alert } from '../components/ui';
 import { getTherapistDashboard, logoutTherapist, getTherapistSavedJobs, getTherapistApplications } from '../api/therapists';
 import type { TherapistUser, TherapistProfileData, TherapistVerificationStatus, SavedJobItem, JobApplicationItem } from '../api/therapists';
 import { TherapistProfileEditor } from '../features/therapist/TherapistProfileEditor';
 import { TherapistJobsPanel } from '../features/therapist/TherapistJobsPanel';
 import type { TherapistJobsTab } from '../features/therapist/TherapistJobsPanel';
+import { TherapistSettingsPanel } from '../features/therapist/TherapistSettingsPanel';
+import type { TherapistSettingsTab } from '../features/therapist/TherapistSettingsPanel';
 
 function getVerificationBadgeMeta(status: TherapistVerificationStatus) {
   switch (status) {
@@ -29,7 +31,7 @@ export default function TherapistDashboardPage(): ReactNode {
   const [profile, setProfile] = useState<TherapistProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [dashboardTab, setDashboardTab] = useState<'profile' | TherapistJobsTab>('profile');
+  const [dashboardTab, setDashboardTab] = useState<'profile' | TherapistJobsTab | TherapistSettingsTab>('profile');
   const [savedJobs, setSavedJobs] = useState<SavedJobItem[]>([]);
   const [applications, setApplications] = useState<JobApplicationItem[]>([]);
   const [hasLoadedJobLists, setHasLoadedJobLists] = useState(false);
@@ -57,7 +59,13 @@ export default function TherapistDashboardPage(): ReactNode {
   }, []);
 
   useEffect(() => {
-    if (dashboardTab === 'profile' || hasLoadedJobLists || !therapist) return;
+    if (
+      (dashboardTab !== 'find' && dashboardTab !== 'saved' && dashboardTab !== 'applications') ||
+      hasLoadedJobLists ||
+      !therapist
+    ) {
+      return;
+    }
     let cancelled = false;
     setIsLoadingJobLists(true);
     setJobListsError(null);
@@ -212,6 +220,22 @@ export default function TherapistDashboardPage(): ReactNode {
               >
                 {applications.length > 0 ? `My Applications (${applications.length})` : 'My Applications'}
               </Button>
+              <Button
+                variant={dashboardTab === 'alerts' ? 'purple' : 'outline'}
+                size="sm"
+                onClick={() => setDashboardTab('alerts')}
+                icon={<Bell size={15} />}
+              >
+                Job Alerts
+              </Button>
+              <Button
+                variant={dashboardTab === 'settings' ? 'purple' : 'outline'}
+                size="sm"
+                onClick={() => setDashboardTab('settings')}
+                icon={<Settings size={15} />}
+              >
+                Account Settings
+              </Button>
             </nav>
 
             {dashboardTab === 'profile' ? (
@@ -314,6 +338,11 @@ export default function TherapistDashboardPage(): ReactNode {
                   </>
                 )}
               </>
+            ) : dashboardTab === 'alerts' || dashboardTab === 'settings' ? (
+              <TherapistSettingsPanel
+                activeTab={dashboardTab}
+                onSwitchToFindJobs={() => setDashboardTab('find')}
+              />
             ) : (
               <TherapistJobsPanel
                 activeTab={dashboardTab}

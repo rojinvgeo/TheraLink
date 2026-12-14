@@ -450,6 +450,84 @@ class JobApplication(models.Model):
         return f"{self.therapist.user.email} -> {self.vacancy.title} ({self.status})"
 
 
+class JobAlertPreference(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    therapist = models.OneToOneField(
+        TherapistProfile,
+        on_delete=models.CASCADE,
+        related_name='job_alert_preference',
+    )
+    is_enabled = models.BooleanField(default=False)
+    preferred_roles = models.JSONField(default=list, blank=True)
+    preferred_locations = models.JSONField(default=list, blank=True)
+    preferred_job_types = models.JSONField(default=list, blank=True)
+    email_alerts = models.BooleanField(default=True)
+    whatsapp_alerts = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Job Alert Preference"
+        verbose_name_plural = "Job Alert Preferences"
+
+    def matches_vacancy(self, vacancy):
+        if vacancy.status != 'active':
+            return False
+        if self.preferred_job_types:
+            if vacancy.employment_type not in self.preferred_job_types:
+                return False
+        if self.preferred_locations:
+            vacancy_loc = (vacancy.location or '').lower()
+            if not any(loc.strip().lower() in vacancy_loc for loc in self.preferred_locations if loc and loc.strip()):
+                return False
+        if self.preferred_roles:
+            role_haystack = f"{vacancy.title or ''} {vacancy.specialisation or ''}".lower()
+            if not any(role.strip().lower() in role_haystack for role in self.preferred_roles if role and role.strip()):
+                return False
+        return True
+
+    def __str__(self):
+        return f"Job Alerts for {self.therapist.user.email} (Enabled: {self.is_enabled})"
+
+
+class CentreProfile(models.Model):
+    VERIFICATION_STATUS_CHOICES = [
+        ('pending', 'Pending Verification'),
+        ('verified', 'Verified'),
+        ('rejected', 'Rejected'),
+    ]
+
+    user = models.OneToOneField('auth.User', on_delete=models.CASCADE, related_name='centre_profile')
+    centre_name = models.CharField(max_length=255)
+    contact_person = models.CharField(max_length=255, blank=True, default='')
+    phone_number = models.CharField(max_length=50)
+    location = models.CharField(max_length=255)
+    address = models.TextField(blank=True, default='')
+    website = models.URLField(blank=True, default='')
+    description = models.TextField(blank=True, default='')
+    specialties = models.CharField(max_length=255, blank=True, default='')
+    logo = models.FileField(upload_to='centres/logos/', blank=True, null=True)
+    verification_status = models.CharField(
+        max_length=20,
+        choices=VERIFICATION_STATUS_CHOICES,
+        default='pending',
+    )
+    verification_notes = models.TextField(blank=True, default='')
+    is_verified = models.BooleanField(default=False)
+    verified_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Centre Profile"
+        verbose_name_plural = "Centre Profiles"
+
+    def __str__(self):
+        return f"{self.centre_name} (Verified: {self.is_verified})"
+
+
+
+
 
 
 

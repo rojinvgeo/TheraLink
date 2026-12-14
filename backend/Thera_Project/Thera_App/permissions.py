@@ -1,5 +1,5 @@
 from rest_framework.permissions import BasePermission
-from .models import PartnerProfile, TherapistProfile
+from .models import PartnerProfile, TherapistProfile, CentreProfile
 
 class IsSubscribedPartner(BasePermission):
     """
@@ -31,4 +31,35 @@ class IsVerifiedTherapist(BasePermission):
             return bool(therapist.is_verified)
         except (AttributeError, TherapistProfile.DoesNotExist):
             return False
+
+
+class IsCentreUser(BasePermission):
+    """
+    Allows access only to authenticated users who have a CentreProfile.
+    """
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+
+        try:
+            _ = request.user.centre_profile
+            return True
+        except (AttributeError, CentreProfile.DoesNotExist):
+            return False
+
+
+class IsVerifiedCentre(BasePermission):
+    """
+    Allows access only to authenticated users with a verified CentreProfile.
+    """
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+
+        try:
+            centre = request.user.centre_profile
+            return bool(centre.is_verified)
+        except (AttributeError, CentreProfile.DoesNotExist):
+            return False
+
 

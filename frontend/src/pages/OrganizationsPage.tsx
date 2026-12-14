@@ -79,15 +79,31 @@ export default function OrganizationsPage(): ReactNode {
         }}>
           TheraLink helps clinics, schools, and care systems secure credentialed occupational, physical, speech, and behavioral therapists. We manage screening so you can manage care.
         </p>
-        <Button 
-          variant="teal" 
-          size="lg"
-          icon={<ArrowRight size={18} />}
-          iconPosition="right"
-          onClick={() => navigate('/contact?type=organization')}
-        >
-          Request Hiring Support
-        </Button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+          <Button 
+            variant="teal" 
+            size="lg"
+            icon={<ArrowRight size={18} />}
+            iconPosition="right"
+            onClick={() => navigate('/contact?type=organization')}
+          >
+            Request Hiring Support
+          </Button>
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={() => navigate('/centre/register')}
+          >
+            Register Your Centre
+          </Button>
+          <Button
+            variant="text"
+            size="lg"
+            onClick={() => navigate('/centre/login')}
+          >
+            Centre Sign In
+          </Button>
+        </div>
       </section>
 
       {/* HIRING CHALLENGES SECTOR */}
@@ -252,15 +268,24 @@ export default function OrganizationsPage(): ReactNode {
         <p style={{ color: 'var(--color-text-secondary)', maxWidth: '500px', fontSize: '0.925rem', lineHeight: '1.5' }}>
           Connect with a placement manager. We will review your staffing goals and match credentialed specialists.
         </p>
-        <Button 
-          variant="teal" 
-          size="md"
-          icon={<ArrowRight size={16} />}
-          iconPosition="right"
-          onClick={() => navigate('/contact?type=organization')}
-        >
-          Request Hiring Support
-        </Button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 'var(--space-3)' }}>
+          <Button 
+            variant="teal" 
+            size="md"
+            icon={<ArrowRight size={16} />}
+            iconPosition="right"
+            onClick={() => navigate('/contact?type=organization')}
+          >
+            Request Hiring Support
+          </Button>
+          <Button
+            variant="outline"
+            size="md"
+            onClick={() => navigate('/centre/register')}
+          >
+            Register Your Centre
+          </Button>
+        </div>
       </motion.section>
 
     </div>

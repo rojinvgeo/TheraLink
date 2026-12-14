@@ -38,7 +38,16 @@ from .views import (
     TherapistSavedJobToggleView,
     TherapistJobApplicationListCreateView,
     PartnerJobApplicationListView,
-    PartnerJobApplicationDetailView
+    PartnerJobApplicationDetailView,
+    TherapistJobAlertPreferenceView,
+    TherapistChangePasswordView,
+    CentreRegisterView,
+    CentreLoginView,
+    CentreLogoutView,
+    CentreCheckAuthView,
+    CentreProfileDetailView,
+    AdminCentreListView,
+    AdminCentreVerifyView
 )
 
 router = DefaultRouter()
@@ -80,8 +89,17 @@ urlpatterns = [
     path('therapist/saved-jobs/', TherapistSavedJobListView.as_view(), name='therapist-saved-jobs'),
     path('therapist/saved-jobs/toggle/', TherapistSavedJobToggleView.as_view(), name='therapist-saved-jobs-toggle'),
     path('therapist/applications/', TherapistJobApplicationListCreateView.as_view(), name='therapist-applications'),
+    path('therapist/job-alerts/', TherapistJobAlertPreferenceView.as_view(), name='therapist-job-alerts'),
+    path('therapist/change-password/', TherapistChangePasswordView.as_view(), name='therapist-change-password'),
     path('admin/therapists/', AdminTherapistListView.as_view(), name='admin-therapist-list'),
     path('admin/therapists/<int:pk>/', AdminTherapistVerifyView.as_view(), name='admin-therapist-verify'),
+    path('centre/register/', CentreRegisterView.as_view(), name='centre-register'),
+    path('centre/login/', CentreLoginView.as_view(), name='centre-login'),
+    path('centre/logout/', CentreLogoutView.as_view(), name='centre-logout'),
+    path('centre/check-auth/', CentreCheckAuthView.as_view(), name='centre-check-auth'),
+    path('centre/profile/', CentreProfileDetailView.as_view(), name='centre-profile-detail'),
+    path('admin/centres/', AdminCentreListView.as_view(), name='admin-centre-list'),
+    path('admin/centres/<int:pk>/', AdminCentreVerifyView.as_view(), name='admin-centre-verify'),
     path('', include(router.urls)),
 ]
 

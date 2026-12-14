@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -508,6 +508,255 @@ class PartnerJobApplicationUpdateSerializer(JobApplicationSerializer):
             for field in JobApplicationSerializer.Meta.fields
             if field not in PARTNER_EDITABLE_APPLICATION_FIELDS
         ]
+
+
+def _normalize_string_list(value, field_name):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise serializers.ValidationError(f"{field_name} must be a list of strings.")
+    cleaned = []
+    seen = set()
+    for item in value:
+        if not isinstance(item, str):
+            raise serializers.ValidationError(f"Each entry in {field_name} must be a string.")
+        text = item.strip()
+        if text and text.lower() not in seen:
+            seen.add(text.lower())
+            cleaned.append(text)
+    return cleaned
+
+
+class JobAlertPreferenceSerializer(serializers.ModelSerializer):
+    matching_vacancies = serializers.SerializerMethodField()
+
+    class Meta:
+        model = JobAlertPreference
+        fields = [
+            'is_enabled',
+            'preferred_roles',
+            'preferred_locations',
+            'preferred_job_types',
+            'email_alerts',
+            'whatsapp_alerts',
+            'matching_vacancies',
+            'updated_at',
+        ]
+        read_only_fields = ['matching_vacancies', 'updated_at']
+
+    def validate_preferred_roles(self, value):
+        return _normalize_string_list(value, 'preferred_roles')
+
+    def validate_preferred_locations(self, value):
+        return _normalize_string_list(value, 'preferred_locations')
+
+    def validate_preferred_job_types(self, value):
+        cleaned = _normalize_string_list(value, 'preferred_job_types')
+        valid_types = {choice[0] for choice in Vacancy.EMPLOYMENT_TYPES}
+        invalid = [item for item in cleaned if item not in valid_types]
+        if invalid:
+            raise serializers.ValidationError(f"Invalid job types: {', '.join(invalid)}")
+        return cleaned
+
+    def get_matching_vacancies(self, obj):
+        if not obj.is_enabled:
+            return []
+        active_vacancies = Vacancy.objects.filter(status='active').order_by('display_order', '-posted_at', '-created_at')
+        matched = [v for v in active_vacancies if obj.matches_vacancy(v)][:10]
+        return VacancySerializer(matched, many=True).data
+
+
+class TherapistPasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True, min_length=6)
+    confirm_password = serializers.CharField(write_only=True, required=False)
+
+    def validate_current_password(self, value):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not user or not user.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
+    def validate(self, data):
+        confirm = data.get('confirm_password')
+        if confirm is not None and data['new_password'] != confirm:
+            raise serializers.ValidationError({"confirm_password": "New passwords do not match."})
+        return data
+
+
+class CentreRegisterSerializer(serializers.Serializer):
+    centre_name = serializers.CharField(max_length=255)
+    contact_person = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
+    email = serializers.EmailField()
+    phone_number = serializers.CharField(max_length=50)
+    location = serializers.CharField(max_length=255)
+    password = serializers.CharField(write_only=True, min_length=6)
+    confirm_password = serializers.CharField(write_only=True)
+
+    def validate_email(self, value):
+        if User.objects.filter(email__iexact=value.strip()).exists():
+            raise serializers.ValidationError("A user with this email address already exists.")
+        return value.strip().lower()
+
+    def validate(self, data):
+        if data['password'] != data['confirm_password']:
+            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        return data
+
+    def create(self, validated_data):
+        email = validated_data['email']
+        contact_person = validated_data.get('contact_person', '').strip()
+        name_parts = contact_person.split(' ', 1) if contact_person else ['', '']
+        first_name = name_parts[0]
+        last_name = name_parts[1] if len(name_parts) > 1 else ''
+
+        user = User.objects.create_user(
+            username=email,
+            email=email,
+            password=validated_data['password'],
+            first_name=first_name,
+            last_name=last_name,
+        )
+        CentreProfile.objects.create(
+            user=user,
+            centre_name=validated_data['centre_name'].strip(),
+            contact_person=contact_person,
+            phone_number=validated_data['phone_number'].strip(),
+            location=validated_data['location'].strip(),
+            verification_status='pending',
+            is_verified=False,
+        )
+        return user
+
+
+class CentreLoginSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+
+
+class CentreProfileSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(source='user.email', read_only=True)
+    logo = serializers.FileField(required=False, allow_null=True, write_only=True)
+    logo_url = serializers.SerializerMethodField()
+    logo_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CentreProfile
+        fields = [
+            'id',
+            'email',
+            'centre_name',
+            'contact_person',
+            'phone_number',
+            'location',
+            'address',
+            'website',
+            'description',
+            'specialties',
+            'logo',
+            'logo_url',
+            'logo_name',
+            'verification_status',
+            'verification_notes',
+            'is_verified',
+            'verified_at',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'email',
+            'logo_url',
+            'logo_name',
+            'verification_status',
+            'verification_notes',
+            'is_verified',
+            'verified_at',
+            'created_at',
+            'updated_at',
+        ]
+
+    def validate_logo(self, value):
+        if value is None:
+            return value
+        import os
+        ext = os.path.splitext(value.name)[1].lower()
+        if ext not in {'.png', '.jpg', '.jpeg', '.webp'}:
+            raise serializers.ValidationError("Unsupported logo format. Please upload PNG, JPG, or WEBP.")
+        if value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError("Logo file size exceeds the 5 MB maximum limit.")
+        return value
+
+    def get_logo_url(self, obj):
+        if not obj.logo:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(obj.logo.url) if request else obj.logo.url
+
+    def get_logo_name(self, obj):
+        import os
+        return os.path.basename(obj.logo.name) if obj.logo else None
+
+
+class CentreAdminSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(source='user.email', read_only=True)
+    logo_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CentreProfile
+        fields = [
+            'id',
+            'centre_name',
+            'contact_person',
+            'email',
+            'phone_number',
+            'location',
+            'specialties',
+            'logo_url',
+            'verification_status',
+            'verification_notes',
+            'is_verified',
+            'verified_at',
+            'created_at',
+        ]
+        read_only_fields = [
+            'id',
+            'centre_name',
+            'contact_person',
+            'email',
+            'phone_number',
+            'location',
+            'specialties',
+            'logo_url',
+            'is_verified',
+            'verified_at',
+            'created_at',
+        ]
+
+    def get_logo_url(self, obj):
+        if not obj.logo:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(obj.logo.url) if request else obj.logo.url
+
+    def update(self, instance, validated_data):
+        from django.utils import timezone
+        new_status = validated_data.get('verification_status', instance.verification_status)
+        instance.verification_status = new_status
+        if 'verification_notes' in validated_data:
+            instance.verification_notes = validated_data['verification_notes'] or ''
+        if new_status == 'verified':
+            instance.is_verified = True
+            if not instance.verified_at:
+                instance.verified_at = timezone.now()
+        else:
+            instance.is_verified = False
+            instance.verified_at = None
+        instance.save()
+        return instance
+
+
 
 
 

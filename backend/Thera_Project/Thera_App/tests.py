@@ -1428,6 +1428,273 @@ class PartnerJobApplicationTrackingAPITests(APITestCase):
         self.assertIn('status', resp.data)
 
 
+class TherapistJobAlertsAndSettingsAPITests(APITestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from rest_framework.authtoken.models import Token
+        from .models import TherapistProfile
+
+        self.user = User.objects.create_user(
+            username='alerts-therapist@example.com',
+            email='alerts-therapist@example.com',
+            password='OldPassword123',
+            first_name='Ananya',
+            last_name='Rao',
+        )
+        self.profile = TherapistProfile.objects.create(
+            user=self.user,
+            phone_number='+91 9888877777',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.token = Token.objects.create(user=self.user)
+
+        self.unverified_user = User.objects.create_user(
+            username='unverified-alerts@example.com',
+            email='unverified-alerts@example.com',
+            password='Password123',
+        )
+        TherapistProfile.objects.create(
+            user=self.unverified_user,
+            phone_number='+91 9777766666',
+            is_verified=False,
+            verification_status='unverified',
+        )
+        self.unverified_token = Token.objects.create(user=self.unverified_user)
+
+        self.matching_vacancy = Vacancy.objects.create(
+            title='Pediatric Speech Therapist',
+            slug='pediatric-speech-therapist-96',
+            status='active',
+            location='Bengaluru',
+            employment_type='full_time',
+            specialisation='Speech Therapy',
+            summary='Clinical speech therapy role.',
+        )
+        self.non_matching_vacancy = Vacancy.objects.create(
+            title='Senior Occupational Therapist',
+            slug='senior-ot-96',
+            status='active',
+            location='Mumbai',
+            employment_type='part_time',
+            specialisation='Occupational Therapy',
+            summary='Part time OT role.',
+        )
+        self.draft_vacancy = Vacancy.objects.create(
+            title='Draft Speech Therapist',
+            slug='draft-speech-96',
+            status='draft',
+            location='Bengaluru',
+            employment_type='full_time',
+            specialisation='Speech Therapy',
+            summary='Draft role.',
+        )
+
+        self.alerts_url = reverse('therapist-job-alerts')
+        self.password_url = reverse('therapist-change-password')
+
+    def test_job_alert_preferences_persist_and_match_active_vacancies(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.token.key)
+
+        initial_resp = self.client.get(self.alerts_url)
+        self.assertEqual(initial_resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(initial_resp.data['is_enabled'])
+        self.assertEqual(initial_resp.data['matching_vacancies'], [])
+
+        invalid_resp = self.client.patch(
+            self.alerts_url,
+            {'preferred_job_types': ['invalid_type']},
+            format='json',
+        )
+        self.assertEqual(invalid_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        update_resp = self.client.patch(
+            self.alerts_url,
+            {
+                'is_enabled': True,
+                'preferred_roles': ['Speech Therapy', 'speech therapy'],
+                'preferred_locations': ['Bengaluru'],
+                'preferred_job_types': ['full_time'],
+                'email_alerts': True,
+                'whatsapp_alerts': True,
+            },
+            format='json',
+        )
+        self.assertEqual(update_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(update_resp.data['is_enabled'])
+        self.assertEqual(update_resp.data['preferred_roles'], ['Speech Therapy'])
+        self.assertEqual(update_resp.data['preferred_locations'], ['Bengaluru'])
+        self.assertEqual(update_resp.data['preferred_job_types'], ['full_time'])
+        self.assertTrue(update_resp.data['email_alerts'])
+        self.assertTrue(update_resp.data['whatsapp_alerts'])
+
+        matched_ids = [v['id'] for v in update_resp.data['matching_vacancies']]
+        self.assertEqual(matched_ids, [str(self.matching_vacancy.id)])
+
+    def test_password_change_validation_and_success(self):
+        from django.contrib.auth import authenticate
+
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.token.key)
+
+        wrong_current = self.client.post(
+            self.password_url,
+            {
+                'current_password': 'WrongPassword',
+                'new_password': 'NewPassword123',
+                'confirm_password': 'NewPassword123',
+            },
+            format='json',
+        )
+        self.assertEqual(wrong_current.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('current_password', wrong_current.data)
+
+        mismatch = self.client.post(
+            self.password_url,
+            {
+                'current_password': 'OldPassword123',
+                'new_password': 'NewPassword123',
+                'confirm_password': 'DifferentPassword123',
+            },
+            format='json',
+        )
+        self.assertEqual(mismatch.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('confirm_password', mismatch.data)
+
+        too_short = self.client.post(
+            self.password_url,
+            {
+                'current_password': 'OldPassword123',
+                'new_password': '123',
+                'confirm_password': '123',
+            },
+            format='json',
+        )
+        self.assertEqual(too_short.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('new_password', too_short.data)
+
+        ok_resp = self.client.post(
+            self.password_url,
+            {
+                'current_password': 'OldPassword123',
+                'new_password': 'NewPassword123',
+                'confirm_password': 'NewPassword123',
+            },
+            format='json',
+        )
+        self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(ok_resp.data['success'])
+        self.assertIsNotNone(authenticate(username='alerts-therapist@example.com', password='NewPassword123'))
+        self.assertIsNone(authenticate(username='alerts-therapist@example.com', password='OldPassword123'))
+
+    def test_unverified_therapist_blocked_from_alerts_and_settings(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.unverified_token.key)
+        self.assertEqual(self.client.get(self.alerts_url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            self.client.post(
+                self.password_url,
+                {'current_password': 'Password123', 'new_password': 'NewPassword123'},
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+
+class CentrePortalStory101Tests(APITestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from rest_framework.authtoken.models import Token
+
+        self.admin_user = User.objects.create_superuser(
+            username='admin-centre@example.com',
+            email='admin-centre@example.com',
+            password='AdminPassword123',
+        )
+        self.admin_token = Token.objects.create(user=self.admin_user)
+        self.register_url = reverse('centre-register')
+        self.login_url = reverse('centre-login')
+        self.profile_url = reverse('centre-profile-detail')
+        self.check_auth_url = reverse('centre-check-auth')
+        self.admin_list_url = reverse('admin-centre-list')
+
+    def test_centre_register_login_profile_logo_and_admin_verification(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        reg_resp = self.client.post(
+            self.register_url,
+            {
+                'centre_name': 'BrightSteps Child Development Centre',
+                'contact_person': 'Dr. Kavya Menon',
+                'email': 'centre@brightsteps.in',
+                'phone_number': '+91 9845011223',
+                'location': 'Bengaluru',
+                'password': 'CentrePassword123',
+                'confirm_password': 'CentrePassword123',
+            },
+            format='json',
+        )
+        self.assertEqual(reg_resp.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(reg_resp.data['success'])
+        self.assertEqual(reg_resp.data['centre']['verification_status'], 'pending')
+        self.assertFalse(reg_resp.data['centre']['is_verified'])
+        centre_id = reg_resp.data['centre']['centre_id']
+
+        login_resp = self.client.post(
+            self.login_url,
+            {'email': 'centre@brightsteps.in', 'password': 'CentrePassword123'},
+            format='json',
+        )
+        self.assertEqual(login_resp.status_code, status.HTTP_200_OK)
+        token = login_resp.data['token']
+
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + token)
+        logo = SimpleUploadedFile('logo.png', b'\x89PNG\r\n\x1a\nfake', content_type='image/png')
+        patch_resp = self.client.patch(
+            self.profile_url,
+            {
+                'address': '42 Indiranagar 100ft Rd, Bengaluru',
+                'specialties': 'Speech Therapy, Occupational Therapy',
+                'description': 'Multidisciplinary pediatric therapy centre.',
+                'logo': logo,
+            },
+            format='multipart',
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_resp.data['address'], '42 Indiranagar 100ft Rd, Bengaluru')
+        self.assertTrue(patch_resp.data['logo_name'].startswith('logo'))
+        self.assertTrue(patch_resp.data['logo_name'].endswith('.png'))
+        self.assertIsNotNone(patch_resp.data['logo_url'])
+
+        # Clean up uploaded test logo file
+        from .models import CentreProfile
+        centre_obj = CentreProfile.objects.get(pk=centre_id)
+        if centre_obj.logo:
+            centre_obj.logo.delete(save=False)
+
+        # Admin verifies the centre
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.admin_token.key)
+        list_resp = self.client.get(self.admin_list_url)
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_resp.data), 1)
+
+        verify_url = reverse('admin-centre-verify', kwargs={'pk': centre_id})
+        verify_resp = self.client.patch(
+            verify_url,
+            {'verification_status': 'verified', 'verification_notes': 'Documents verified.'},
+            format='json',
+        )
+        self.assertEqual(verify_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(verify_resp.data['is_verified'])
+        self.assertEqual(verify_resp.data['verification_status'], 'verified')
+
+        # Centre check-auth now reflects verified state
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + token)
+        check_resp = self.client.get(self.check_auth_url)
+        self.assertEqual(check_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(check_resp.data['is_verified'])
+
+
+
+
 
 
 

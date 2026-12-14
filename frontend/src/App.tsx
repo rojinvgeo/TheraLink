@@ -24,11 +24,14 @@ import {
   PrivacyPolicyPage,
   TermsPage,
   TherapistAuthPage,
-  TherapistDashboardPage
+  TherapistDashboardPage,
+  CentreAuthPage,
+  CentreDashboardPage
 } from './pages';
 import { Showcase } from './components/ui';
 import { PartnerProtectedRoute } from './components/auth/PartnerProtectedRoute';
 import { TherapistProtectedRoute } from './components/auth/TherapistProtectedRoute';
+import { CentreProtectedRoute } from './components/auth/CentreProtectedRoute';
 
 export default function App(): ReactNode {
   return (
@@ -59,6 +62,13 @@ export default function App(): ReactNode {
           <TherapistProtectedRoute>
             <TherapistDashboardPage />
           </TherapistProtectedRoute>
+        } />
+        <Route path="/centre/register" element={<PageShell title="Centre Registration"><CentreAuthPage initialMode="register" /></PageShell>} />
+        <Route path="/centre/login" element={<PageShell title="Centre Sign In"><CentreAuthPage initialMode="login" /></PageShell>} />
+        <Route path="/centre/dashboard" element={
+          <CentreProtectedRoute>
+            <CentreDashboardPage />
+          </CentreProtectedRoute>
         } />
         <Route path="/about" element={<PageShell title="About Us"><AboutPage /></PageShell>} />
         <Route path="/contact" element={<PageShell title="Contact & Inquiry"><ContactPage /></PageShell>} />

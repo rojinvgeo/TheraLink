@@ -15,12 +15,15 @@ export async function apiRequest<T>(
   // Retrieve token and append Token Authorization header
   const adminToken = localStorage.getItem('theralink_admin_token');
   const therapistToken = localStorage.getItem('theralink_therapist_token');
+  const centreToken = localStorage.getItem('theralink_centre_token');
   const partnerToken = localStorage.getItem('theralink_partner_token');
   
   if (endpoint.startsWith('/admin/') && adminToken) {
     headers['Authorization'] = `Token ${adminToken}`;
   } else if (endpoint.startsWith('/therapist/') && therapistToken) {
     headers['Authorization'] = `Token ${therapistToken}`;
+  } else if (endpoint.startsWith('/centre/') && centreToken) {
+    headers['Authorization'] = `Token ${centreToken}`;
   } else if (partnerToken) {
     headers['Authorization'] = `Token ${partnerToken}`;
   }
@@ -46,6 +49,16 @@ export async function apiRequest<T>(
           !window.location.pathname.startsWith('/therapist/register')
         ) {
           window.location.href = '/therapist/login';
+        }
+      } else if (endpoint.startsWith('/centre/')) {
+        localStorage.removeItem('theralink_centre_token');
+        localStorage.removeItem('theralink_centre_email');
+        if (
+          typeof window !== 'undefined' &&
+          !window.location.pathname.startsWith('/centre/login') &&
+          !window.location.pathname.startsWith('/centre/register')
+        ) {
+          window.location.href = '/centre/login';
         }
       } else {
         localStorage.removeItem('theralink_partner_token');

@@ -15,8 +15,8 @@ from rest_framework.views import APIView
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
-from .permissions import IsSubscribedPartner, IsVerifiedTherapist
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication
+from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
@@ -27,7 +27,9 @@ from .serializers import (
     TherapistRegisterSerializer, TherapistVerifyOTPSerializer,
     TherapistResendOTPSerializer, TherapistLoginSerializer,
     TherapistProfileDetailSerializer, TherapistAdminSerializer,
-    SavedJobSerializer, JobApplicationSerializer, PartnerJobApplicationUpdateSerializer
+    SavedJobSerializer, JobApplicationSerializer, PartnerJobApplicationUpdateSerializer,
+    JobAlertPreferenceSerializer, TherapistPasswordChangeSerializer,
+    CentreRegisterSerializer, CentreLoginSerializer, CentreProfileSerializer, CentreAdminSerializer
 )
 
 # 1. Public Inquiries Create View
@@ -100,10 +102,57 @@ class AdminInquiryViewSet(viewsets.ModelViewSet):
 
 
 # 4. Staff Vacancy ViewSet (manage vacancies)
+def notify_matching_job_alerts(vacancy):
+    """Hook for Epic 14 notification triggers when a vacancy is published as active."""
+    if vacancy.status != 'active':
+        return 0
+    from django.core.mail import send_mail
+
+    prefs = JobAlertPreference.objects.filter(
+        is_enabled=True,
+        email_alerts=True,
+        therapist__is_verified=True,
+    ).select_related('therapist__user')
+
+    matched_emails = [
+        pref.therapist.user.email
+        for pref in prefs
+        if pref.therapist.user.email and pref.matches_vacancy(vacancy)
+    ]
+    if not matched_emails:
+        return 0
+
+    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@thera-link.com')
+    subject = f"New Thera-Link Job Alert: {vacancy.title}"
+    message = (
+        f"A new vacancy matching your job alert preferences is now open:\n\n"
+        f"Title: {vacancy.title}\n"
+        f"Location: {vacancy.location or 'Flexible'}\n"
+        f"Type: {vacancy.get_employment_type_display() or 'N/A'}\n\n"
+        f"Log in to your Thera-Link Therapist Dashboard to review and apply."
+    )
+    try:
+        send_mail(subject, message, from_email, matched_emails, fail_silently=True)
+    except Exception:
+        pass
+    return len(matched_emails)
+
+
 class AdminVacancyViewSet(viewsets.ModelViewSet):
     queryset = Vacancy.objects.all().order_by('display_order', '-created_at')
     serializer_class = VacancySerializer
     permission_classes = [IsAdminUser]
+
+    def perform_create(self, serializer):
+        vacancy = serializer.save()
+        if vacancy.status == 'active':
+            notify_matching_job_alerts(vacancy)
+
+    def perform_update(self, serializer):
+        previous_status = serializer.instance.status
+        vacancy = serializer.save()
+        if previous_status != 'active' and vacancy.status == 'active':
+            notify_matching_job_alerts(vacancy)
 
 
 # 5. Health check view
@@ -1122,4 +1171,178 @@ class PartnerJobApplicationDetailView(generics.RetrieveUpdateAPIView):
         return JobApplication.objects.filter(
             vacancy__partner=self.request.user.partner_profile
         ).select_related('vacancy', 'therapist__user')
+
+
+# 34. Therapist Job Alerts & Account Settings Views
+class TherapistJobAlertPreferenceView(generics.RetrieveUpdateAPIView):
+    serializer_class = JobAlertPreferenceSerializer
+    permission_classes = [IsVerifiedTherapist]
+
+    def get_object(self):
+        preference, _ = JobAlertPreference.objects.get_or_create(
+            therapist=self.request.user.therapist_profile
+        )
+        return preference
+
+
+class TherapistChangePasswordView(APIView):
+    permission_classes = [IsVerifiedTherapist]
+
+    def post(self, request, *args, **kwargs):
+        serializer = TherapistPasswordChangeSerializer(data=request.data, context={'request': request})
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        request.user.set_password(serializer.validated_data['new_password'])
+        request.user.save()
+        return Response(
+            {"success": True, "message": "Password updated successfully."},
+            status=status.HTTP_200_OK,
+        )
+
+
+# 35. Child Development Centre (CDC) Portal Views
+def _centre_user_payload(user, centre_profile, request=None):
+    logo_url = None
+    if centre_profile.logo:
+        logo_url = request.build_absolute_uri(centre_profile.logo.url) if request else centre_profile.logo.url
+    return {
+        "id": user.id,
+        "centre_id": centre_profile.id,
+        "email": user.email,
+        "centre_name": centre_profile.centre_name,
+        "contact_person": centre_profile.contact_person,
+        "phone_number": centre_profile.phone_number,
+        "location": centre_profile.location,
+        "logo_url": logo_url,
+        "verification_status": centre_profile.verification_status,
+        "is_verified": centre_profile.is_verified,
+    }
+
+
+class CentreRegisterView(generics.CreateAPIView):
+    serializer_class = CentreRegisterSerializer
+
+    def create(self, request, *args, **kwargs):
+        from rest_framework.authtoken.models import Token
+
+        serializer = self.get_serializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        user = serializer.save()
+        centre = user.centre_profile
+        token, _ = Token.objects.get_or_create(user=user)
+        return Response(
+            {
+                "success": True,
+                "token": token.key,
+                "centre": _centre_user_payload(user, centre, request),
+                "profile": CentreProfileSerializer(centre, context={'request': request}).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CentreLoginView(generics.GenericAPIView):
+    serializer_class = CentreLoginSerializer
+
+    def post(self, request, *args, **kwargs):
+        from django.contrib.auth import authenticate
+        from rest_framework.authtoken.models import Token
+
+        serializer = self.get_serializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        email = serializer.validated_data['email'].strip().lower()
+        password = serializer.validated_data['password']
+        user = authenticate(username=email, password=password)
+        if not user:
+            return Response(
+                {"non_field_errors": ["Invalid email or password."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            centre = user.centre_profile
+        except CentreProfile.DoesNotExist:
+            return Response(
+                {"non_field_errors": ["No centre account is linked to these credentials."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        token, _ = Token.objects.get_or_create(user=user)
+        return Response(
+            {
+                "success": True,
+                "token": token.key,
+                "centre": _centre_user_payload(user, centre, request),
+                "profile": CentreProfileSerializer(centre, context={'request': request}).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class CentreLogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        from rest_framework.authtoken.models import Token
+        Token.objects.filter(user=request.user).delete()
+        return Response({"success": True, "message": "Signed out successfully."}, status=status.HTTP_200_OK)
+
+
+class CentreCheckAuthView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        try:
+            centre = request.user.centre_profile
+            return Response(
+                {
+                    "success": True,
+                    "is_verified": centre.is_verified,
+                    "centre": _centre_user_payload(request.user, centre, request),
+                },
+                status=status.HTTP_200_OK,
+            )
+        except CentreProfile.DoesNotExist:
+            return Response(
+                {"success": False, "is_verified": False, "message": "User does not have a centre profile."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+
+class CentreProfileDetailView(generics.RetrieveUpdateAPIView):
+    from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+
+    serializer_class = CentreProfileSerializer
+    permission_classes = [IsCentreUser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get_object(self):
+        return self.request.user.centre_profile
+
+    def perform_update(self, serializer):
+        instance = self.get_object()
+        old_logo = instance.logo if 'logo' in self.request.FILES else None
+        updated = serializer.save()
+        if old_logo and old_logo.name != getattr(updated.logo, 'name', None):
+            old_logo.delete(save=False)
+
+
+class AdminCentreListView(generics.ListAPIView):
+    queryset = CentreProfile.objects.select_related('user').order_by('-created_at')
+    serializer_class = CentreAdminSerializer
+    permission_classes = [IsAdminUser]
+
+
+class AdminCentreVerifyView(generics.UpdateAPIView):
+    queryset = CentreProfile.objects.select_related('user')
+    serializer_class = CentreAdminSerializer
+    permission_classes = [IsAdminUser]
+    http_method_names = ['patch', 'head', 'options']
+
+
 

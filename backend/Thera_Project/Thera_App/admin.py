@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, SavedJob, JobApplication
+from .models import Inquiry, Vacancy, PartnerProfile, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, SavedJob, JobApplication, JobAlertPreference, CentreProfile
 
 class PartnerProfileInline(admin.StackedInline):
     model = PartnerProfile
@@ -126,4 +126,21 @@ class JobApplicationAdmin(admin.ModelAdmin):
     )
     list_filter = ('status', 'offer_status', 'joining_status', 'interview_mode', 'created_at')
     search_fields = ('therapist__user__email', 'vacancy__title', 'cover_note')
+
+
+@admin.register(JobAlertPreference)
+class JobAlertPreferenceAdmin(admin.ModelAdmin):
+    list_display = ('therapist', 'is_enabled', 'email_alerts', 'whatsapp_alerts', 'updated_at')
+    list_filter = ('is_enabled', 'email_alerts', 'whatsapp_alerts')
+    search_fields = ('therapist__user__email',)
+
+
+@admin.register(CentreProfile)
+class CentreProfileAdmin(admin.ModelAdmin):
+    list_display = ('centre_name', 'user', 'location', 'phone_number', 'verification_status', 'is_verified', 'created_at')
+    list_filter = ('verification_status', 'is_verified', 'created_at')
+    list_editable = ('verification_status',)
+    search_fields = ('centre_name', 'user__email', 'location', 'phone_number')
+
+
 

@@ -11,13 +11,16 @@ import {
   Shield,
   User,
   Users,
-  UserCheck
+  UserCheck,
+  Building2
 } from 'lucide-react';
+
+export type AdminTab = 'inquiries' | 'vacancies' | 'partners' | 'therapists' | 'centres';
 
 export interface AdminLayoutProps {
   children: ReactNode;
-  activeTab: 'inquiries' | 'vacancies' | 'partners' | 'therapists';
-  setActiveTab: (tab: 'inquiries' | 'vacancies' | 'partners' | 'therapists') => void;
+  activeTab: AdminTab;
+  setActiveTab: (tab: AdminTab) => void;
 }
 
 export function AdminLayout({ children, activeTab, setActiveTab }: AdminLayoutProps): ReactNode {
@@ -67,9 +70,14 @@ export function AdminLayout({ children, activeTab, setActiveTab }: AdminLayoutPr
       label: 'Therapists',
       icon: <UserCheck size={20} />,
     },
+    {
+      id: 'centres' as const,
+      label: 'Centres',
+      icon: <Building2 size={20} />,
+    },
   ];
 
-  const handleNavClick = (tabId: 'inquiries' | 'vacancies' | 'partners' | 'therapists') => {
+  const handleNavClick = (tabId: AdminTab) => {
     setActiveTab(tabId);
     setMobileMenuOpen(false);
   };

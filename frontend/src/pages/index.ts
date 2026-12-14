@@ -21,5 +21,7 @@ export { default as PrivacyPolicyPage } from './PrivacyPolicyPage';
 export { default as TermsPage } from './TermsPage';
 export { default as TherapistAuthPage } from './TherapistAuthPage';
 export { default as TherapistDashboardPage } from './TherapistDashboardPage';
+export { default as CentreAuthPage } from './CentreAuthPage';
+export { default as CentreDashboardPage } from './CentreDashboardPage';
 
 

@@ -343,3 +343,65 @@ export async function applyToVacancy(
     vacancy_detail: mapBackendVacancy(res.vacancy_detail),
   };
 }
+
+export interface JobAlertPreferenceData {
+  is_enabled: boolean;
+  preferred_roles: string[];
+  preferred_locations: string[];
+  preferred_job_types: string[];
+  email_alerts: boolean;
+  whatsapp_alerts: boolean;
+  matching_vacancies: Vacancy[];
+  updated_at: string;
+}
+
+export interface JobAlertPreferenceUpdateInput {
+  is_enabled?: boolean;
+  preferred_roles?: string[];
+  preferred_locations?: string[];
+  preferred_job_types?: string[];
+  email_alerts?: boolean;
+  whatsapp_alerts?: boolean;
+}
+
+function mapJobAlertPreference(res: any): JobAlertPreferenceData {
+  return {
+    is_enabled: Boolean(res.is_enabled),
+    preferred_roles: Array.isArray(res.preferred_roles) ? res.preferred_roles : [],
+    preferred_locations: Array.isArray(res.preferred_locations) ? res.preferred_locations : [],
+    preferred_job_types: Array.isArray(res.preferred_job_types) ? res.preferred_job_types : [],
+    email_alerts: Boolean(res.email_alerts),
+    whatsapp_alerts: Boolean(res.whatsapp_alerts),
+    matching_vacancies: Array.isArray(res.matching_vacancies)
+      ? res.matching_vacancies.map(mapBackendVacancy)
+      : [],
+    updated_at: res.updated_at || '',
+  };
+}
+
+export async function getTherapistJobAlerts(): Promise<JobAlertPreferenceData> {
+  const res = await apiRequest<any>('/therapist/job-alerts/', { method: 'GET' });
+  return mapJobAlertPreference(res);
+}
+
+export async function updateTherapistJobAlerts(
+  updates: JobAlertPreferenceUpdateInput
+): Promise<JobAlertPreferenceData> {
+  const res = await apiRequest<any>('/therapist/job-alerts/', {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+  return mapJobAlertPreference(res);
+}
+
+export async function changeTherapistPassword(input: {
+  current_password: string;
+  new_password: string;
+  confirm_password: string;
+}): Promise<{ success: boolean; message: string }> {
+  return apiRequest<{ success: boolean; message: string }>('/therapist/change-password/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
