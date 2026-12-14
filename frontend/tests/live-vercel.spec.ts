@@ -88,4 +88,18 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await page.goto(`${LIVE_URL}/partner-centres`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Verified Partner Centres' })).toBeVisible();
   });
+
+  test('checks Story 10.1 centre portal routes and admin login gate on live deployment', async ({ page }) => {
+    await page.goto(`${LIVE_URL}/for-organizations`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Register Your Centre' }).first().click();
+    await expect(page).toHaveURL(/\/centre\/register$/);
+    await expect(page.getByRole('heading', { name: 'Register Your Centre' })).toBeVisible();
+
+    await page.goto(`${LIVE_URL}/centre/login`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Centre Sign In' })).toBeVisible();
+
+    await page.goto(`${LIVE_URL}/admin/login`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'TheraLink Admin' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Access Staff Console/i })).toBeVisible();
+  });
 });
