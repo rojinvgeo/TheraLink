@@ -28,8 +28,6 @@ import {
 import { getVacancies } from '../../api/vacancies';
 import {
   applyToVacancy,
-  getTherapistApplications,
-  getTherapistSavedJobs,
   toggleTherapistSavedJob,
 } from '../../api/therapists';
 import type {
@@ -752,15 +750,4 @@ export function TherapistJobsPanel({
       </Dialog>
     </div>
   );
-}
-
-export async function loadTherapistJobLists(): Promise<{
-  savedJobs: SavedJobItem[];
-  applications: JobApplicationItem[];
-}> {
-  const [savedJobs, applications] = await Promise.all([
-    getTherapistSavedJobs(),
-    getTherapistApplications(),
-  ]);
-  return { savedJobs, applications };
 }

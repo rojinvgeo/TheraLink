@@ -3,10 +3,10 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserCheck, ShieldCheck, LogOut, Briefcase, Users, Mail, Phone, RefreshCw, Clock, AlertTriangle, CheckCircle2, Search, Bookmark, Send } from 'lucide-react';
 import { Card, Button, Badge, Alert } from '../components/ui';
-import { getTherapistDashboard, logoutTherapist } from '../api/therapists';
+import { getTherapistDashboard, logoutTherapist, getTherapistSavedJobs, getTherapistApplications } from '../api/therapists';
 import type { TherapistUser, TherapistProfileData, TherapistVerificationStatus, SavedJobItem, JobApplicationItem } from '../api/therapists';
 import { TherapistProfileEditor } from '../features/therapist/TherapistProfileEditor';
-import { TherapistJobsPanel, loadTherapistJobLists } from '../features/therapist/TherapistJobsPanel';
+import { TherapistJobsPanel } from '../features/therapist/TherapistJobsPanel';
 import type { TherapistJobsTab } from '../features/therapist/TherapistJobsPanel';
 
 function getVerificationBadgeMeta(status: TherapistVerificationStatus) {
@@ -61,11 +61,11 @@ export default function TherapistDashboardPage(): ReactNode {
     let cancelled = false;
     setIsLoadingJobLists(true);
     setJobListsError(null);
-    loadTherapistJobLists()
-      .then((res) => {
+    Promise.all([getTherapistSavedJobs(), getTherapistApplications()])
+      .then(([saved, apps]) => {
         if (!cancelled) {
-          setSavedJobs(res.savedJobs);
-          setApplications(res.applications);
+          setSavedJobs(saved);
+          setApplications(apps);
           setHasLoadedJobLists(true);
         }
       })
