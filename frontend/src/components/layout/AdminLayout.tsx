@@ -15,7 +15,8 @@ import {
   Building2,
   UserPlus,
   Database,
-  ClipboardList
+  ClipboardList,
+  Kanban
 } from 'lucide-react';
 
 export type AdminTab =
@@ -26,6 +27,7 @@ export type AdminTab =
   | 'centres'
   | 'candidates'
   | 'requests'
+  | 'crm'
   | 'recruiters';
 
 export interface AdminLayoutProps {
@@ -96,6 +98,11 @@ export function AdminLayout({ children, activeTab, setActiveTab, isSuperUser = f
       id: 'requests' as const,
       label: 'Partner Requests',
       icon: <ClipboardList size={20} />,
+    },
+    {
+      id: 'crm' as const,
+      label: 'Recruitment CRM',
+      icon: <Kanban size={20} />,
     },
     ...(isSuperUser
       ? [

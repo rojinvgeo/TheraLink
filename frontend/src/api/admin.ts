@@ -154,3 +154,94 @@ export async function updateAdminCandidateRequest(
     body: JSON.stringify(updates),
   });
 }
+
+export type CRMStage =
+  | 'submitted'
+  | 'shortlisted'
+  | 'interview_scheduled'
+  | 'selected'
+  | 'offer_issued'
+  | 'joined'
+  | 'not_selected';
+
+export interface CRMVacancySummary {
+  id: string;
+  title: string;
+  centre_name: string;
+  location: string;
+  status: string;
+  approval_status: string;
+  application_count: number;
+  stage_counts: Record<string, number>;
+}
+
+export interface CRMApplicationItem {
+  id: string;
+  vacancy: string;
+  vacancy_title: string;
+  centre_name: string;
+  therapist: number;
+  therapist_name: string;
+  therapist_email: string;
+  therapist_phone: string;
+  therapist_qualifications: string | null;
+  status: CRMStage;
+  cover_note: string | null;
+  interview_scheduled_at: string | null;
+  interview_mode: string;
+  interview_location: string;
+  interview_instructions: string;
+  latest_interview: {
+    id: number;
+    scheduled_at: string | null;
+    mode: string;
+    location_or_link: string;
+    outcome: string;
+    feedback: string;
+  } | null;
+  offer_status: 'not_issued' | 'issued' | 'accepted' | 'declined';
+  offer_role: string;
+  offer_compensation: string;
+  offer_notes: string;
+  joining_status: 'not_confirmed' | 'confirmed' | 'joined' | 'did_not_join';
+  joining_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CRMPipelineResponse {
+  vacancies: CRMVacancySummary[];
+  applications: CRMApplicationItem[];
+}
+
+export async function getAdminCRMPipeline(vacancyId = '', stage = ''): Promise<CRMPipelineResponse> {
+  const params = new URLSearchParams();
+  if (vacancyId) params.set('vacancy_id', vacancyId);
+  if (stage) params.set('stage', stage);
+  const qs = params.toString();
+  return apiRequest<CRMPipelineResponse>(`/admin/crm/pipeline/${qs ? `?${qs}` : ''}`, { method: 'GET' });
+}
+
+export async function updateAdminCRMApplication(
+  id: string,
+  updates: Partial<{
+    status: CRMStage;
+    interview_scheduled_at: string;
+    interview_mode: string;
+    interview_location: string;
+    interview_instructions: string;
+    interview_feedback: string;
+    interview_outcome: string;
+    offer_status: string;
+    offer_role: string;
+    offer_compensation: string;
+    offer_notes: string;
+    joining_status: string;
+    joining_date: string | null;
+  }>
+): Promise<CRMApplicationItem> {
+  return apiRequest<CRMApplicationItem>(`/admin/crm/applications/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}

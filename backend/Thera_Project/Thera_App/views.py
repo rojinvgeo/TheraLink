@@ -47,6 +47,7 @@ from .serializers import (
     PartnerSupportTicketSerializer,
     InternalRecruiterSerializer,
     AdminActivityLogSerializer,
+    AdminCRMApplicationSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -2694,6 +2695,131 @@ class AdminCandidateRequestViewSet(viewsets.ModelViewSet):
             f'{req_obj.partner.company_name} -> {req_obj.candidate.first_name} {req_obj.candidate.last_name}',
             req_obj.request_notes or '',
         )
+
+
+class AdminCRMPipelineView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        vacancy_id = (request.query_params.get('vacancy_id') or '').strip()
+        stage = (request.query_params.get('stage') or '').strip()
+
+        vacancies_qs = Vacancy.objects.select_related('centre').prefetch_related('applications').order_by('-created_at')
+        vacancies_data = []
+        for vac in vacancies_qs:
+            apps = list(vac.applications.all())
+            stage_counts = {}
+            for app in apps:
+                stage_counts[app.status] = stage_counts.get(app.status, 0) + 1
+            vacancies_data.append({
+                'id': str(vac.id),
+                'title': vac.title,
+                'centre_name': vac.centre.centre_name if vac.centre else 'TheraLink Direct',
+                'location': vac.location or '',
+                'status': vac.status,
+                'approval_status': vac.approval_status,
+                'application_count': len(apps),
+                'stage_counts': stage_counts,
+            })
+
+        apps_qs = JobApplication.objects.select_related(
+            'therapist__user', 'vacancy__centre'
+        ).prefetch_related('interviews').order_by('-updated_at')
+        if vacancy_id:
+            apps_qs = apps_qs.filter(vacancy_id=vacancy_id)
+        if stage:
+            apps_qs = apps_qs.filter(status=stage)
+
+        return Response({
+            'vacancies': vacancies_data,
+            'applications': AdminCRMApplicationSerializer(apps_qs, many=True).data,
+        }, status=status.HTTP_200_OK)
+
+
+class AdminCRMApplicationUpdateView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, pk):
+        from django.utils.dateparse import parse_datetime, parse_date
+        application = generics.get_object_or_404(
+            JobApplication.objects.select_related('therapist__user', 'vacancy__centre'),
+            pk=pk,
+        )
+        data = request.data
+
+        if 'status' in data and data['status']:
+            valid_statuses = {c[0] for c in JobApplication.STATUS_CHOICES}
+            if data['status'] not in valid_statuses:
+                return Response({'detail': 'Invalid application status.'}, status=status.HTTP_400_BAD_REQUEST)
+            application.status = data['status']
+
+        if 'interview_scheduled_at' in data and data['interview_scheduled_at']:
+            dt = parse_datetime(str(data['interview_scheduled_at']))
+            if dt is None:
+                return Response({'detail': 'Invalid interview_scheduled_at datetime.'}, status=status.HTTP_400_BAD_REQUEST)
+            if timezone.is_naive(dt):
+                dt = timezone.make_aware(dt, timezone.get_current_timezone())
+            application.interview_scheduled_at = dt
+            application.interview_mode = data.get('interview_mode') or application.interview_mode or 'video'
+            application.interview_location = data.get('interview_location') or application.interview_location or ''
+            application.interview_instructions = data.get('interview_instructions') or application.interview_instructions or ''
+            if application.status in ('submitted', 'shortlisted'):
+                application.status = 'interview_scheduled'
+            Interview.objects.create(
+                application=application,
+                vacancy=application.vacancy,
+                therapist=application.therapist,
+                scheduled_at=dt,
+                mode=application.interview_mode,
+                location_or_link=application.interview_location,
+                instructions=application.interview_instructions,
+            )
+
+        if 'interview_feedback' in data or 'interview_outcome' in data:
+            latest = application.interviews.first()
+            if latest:
+                if 'interview_feedback' in data:
+                    latest.feedback = data['interview_feedback'] or ''
+                if 'interview_outcome' in data and data['interview_outcome']:
+                    latest.outcome = data['interview_outcome']
+                latest.feedback_submitted_at = timezone.now()
+                latest.save()
+
+        if 'offer_status' in data and data['offer_status']:
+            application.offer_status = data['offer_status']
+            if data['offer_status'] == 'issued' and not application.offer_issued_at:
+                application.offer_issued_at = timezone.now()
+                if application.status in ('submitted', 'shortlisted', 'interview_scheduled', 'selected'):
+                    application.status = 'offer_issued'
+            elif data['offer_status'] in ('accepted', 'declined'):
+                application.offer_responded_at = timezone.now()
+        for field in ('offer_role', 'offer_compensation', 'offer_notes'):
+            if field in data:
+                setattr(application, field, data[field] or '')
+
+        if 'joining_status' in data and data['joining_status']:
+            application.joining_status = data['joining_status']
+            if data['joining_status'] == 'joined':
+                application.status = 'joined'
+        if 'joining_date' in data:
+            if data['joining_date']:
+                parsed_date = parse_date(str(data['joining_date']))
+                if parsed_date is None:
+                    return Response({'detail': 'Invalid joining_date format.'}, status=status.HTTP_400_BAD_REQUEST)
+                application.joining_date = parsed_date
+            else:
+                application.joining_date = None
+
+        application.save()
+        log_admin_action(
+            request.user,
+            f'crm_application_{application.status}',
+            'job_application',
+            application.id,
+            f'{application.therapist.user.email} -> {application.vacancy.title}',
+            f'Offer: {application.offer_status}, Joining: {application.joining_status}',
+        )
+        return Response(AdminCRMApplicationSerializer(application).data, status=status.HTTP_200_OK)
 
 
 

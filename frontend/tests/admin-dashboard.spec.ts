@@ -79,6 +79,14 @@ test.describe('Admin Dashboard Partners Tab Flow', () => {
     await page.click('button:has-text("Partner Requests")');
     await expect(page.locator('h2:has-text("Partner Candidate Requests")')).toBeVisible();
 
+    // 9.6 Story 12.3: Recruitment CRM Pipeline
+    await page.click('button:has-text("Recruitment CRM")');
+    await expect(page.locator('h2:has-text("Recruitment CRM Pipeline")')).toBeVisible();
+    await page.click('button:has-text("Vacancy Pipeline")');
+    await expect(page.locator('th:has-text("Stage Breakdown")')).toBeVisible();
+    await page.click('button:has-text("Application Pipeline")');
+    await expect(page.locator('text=New / Applied')).toBeVisible();
+
     // 10. Superuser Internal Recruiters tab
     const recruitersTab = page.locator('button:has-text("Internal Recruiters")');
     if (await recruitersTab.isVisible()) {

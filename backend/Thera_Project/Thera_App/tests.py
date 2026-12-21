@@ -3112,6 +3112,118 @@ class AdminStory122Tests(APITestCase):
         self.assertEqual(centre_resp.data['location'], 'Mumbai')
 
 
+class AdminStory123Tests(APITestCase):
+    def setUp(self):
+        self.recruiter = User.objects.create_user(
+            username='recruiter123',
+            email='recruiter123@theralink.in',
+            password='Password123!',
+            is_staff=True,
+        )
+        self.partner_user = User.objects.create_user(
+            username='partner123@example.com',
+            email='partner123@example.com',
+            password='Password123!',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.partner_user,
+            phone_number='+91 9800001234',
+            company_name='BridgeCare',
+            country='India',
+        )
+        self.therapist_user = User.objects.create_user(
+            username='therapist123@example.com',
+            email='therapist123@example.com',
+            password='Password123!',
+            first_name='Neha',
+            last_name='Verma',
+        )
+        self.therapist = TherapistProfile.objects.create(
+            user=self.therapist_user,
+            phone_number='+91 9811112222',
+            qualifications='MASLP',
+            specialisations='Speech Therapy',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.vacancy = Vacancy.objects.create(
+            title='Pediatric SLP',
+            slug='pediatric-slp-123',
+            status='active',
+            approval_status='approved',
+            summary='Full time SLP role.',
+        )
+        self.referral = TherapistReferral.objects.create(
+            partner=self.partner,
+            therapist=self.therapist,
+            vacancy=self.vacancy,
+            candidate_name='Neha Verma',
+            candidate_email='therapist123@example.com',
+            candidate_phone='+91 9811112222',
+            consent_confirmed=True,
+        )
+        self.application = JobApplication.objects.create(
+            therapist=self.therapist,
+            vacancy=self.vacancy,
+            status='submitted',
+        )
+
+    def test_full_crm_pipeline_transitions_and_referral_sync(self):
+        self.client.force_authenticate(user=self.recruiter)
+
+        pipeline_resp = self.client.get(reverse('admin-crm-pipeline'))
+        self.assertEqual(pipeline_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(a['id'] == str(self.application.id) for a in pipeline_resp.data['applications']))
+
+        app_url = reverse('admin-crm-application-update', args=[self.application.id])
+
+        # 1. Shortlist -> Schedule interview
+        r1 = self.client.patch(
+            app_url,
+            {
+                'status': 'interview_scheduled',
+                'interview_scheduled_at': '2026-12-28T10:30:00Z',
+                'interview_mode': 'video',
+                'interview_location': 'https://meet.example.com/123',
+            },
+            format='json',
+        )
+        self.assertEqual(r1.status_code, status.HTTP_200_OK)
+        self.assertEqual(r1.data['status'], 'interview_scheduled')
+        self.assertIsNotNone(r1.data['latest_interview'])
+
+        # 2. Record interview feedback & issue offer
+        r2 = self.client.patch(
+            app_url,
+            {
+                'interview_outcome': 'recommended',
+                'interview_feedback': 'Strong clinical depth',
+                'offer_status': 'issued',
+                'offer_role': 'Senior SLP',
+                'offer_compensation': '65,000/mo',
+            },
+            format='json',
+        )
+        self.assertEqual(r2.status_code, status.HTTP_200_OK)
+        self.assertEqual(r2.data['status'], 'offer_issued')
+        self.assertEqual(r2.data['latest_interview']['outcome'], 'recommended')
+
+        # 3. Confirm joining -> syncs referral to placed
+        r3 = self.client.patch(
+            app_url,
+            {
+                'joining_status': 'joined',
+                'joining_date': '2027-01-05',
+            },
+            format='json',
+        )
+        self.assertEqual(r3.status_code, status.HTTP_200_OK)
+        self.assertEqual(r3.data['status'], 'joined')
+        self.referral.refresh_from_db()
+        self.assertEqual(self.referral.status, 'placed')
+        self.assertTrue(AdminActivityLog.objects.filter(action='crm_application_joined').exists())
+
+
 
 
 

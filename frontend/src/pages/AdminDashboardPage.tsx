@@ -15,7 +15,15 @@ import type { TherapistAdminItem, TherapistVerificationStatus } from '../api/the
 import { getAdminTherapists, updateAdminTherapistVerification } from '../api/therapists';
 import type { CentreAdminItem, CentreVerificationStatus } from '../api/centres';
 import { getAdminCentres, updateAdminCentreVerification } from '../api/centres';
-import type { AdminMe, InternalRecruiterItem, CandidateAdminItem, CandidateRequestAdminItem } from '../api/admin';
+import type {
+  AdminMe,
+  InternalRecruiterItem,
+  CandidateAdminItem,
+  CandidateRequestAdminItem,
+  CRMVacancySummary,
+  CRMApplicationItem,
+  CRMStage,
+} from '../api/admin';
 import {
   getAdminMe,
   getAdminRecruiters,
@@ -26,6 +34,8 @@ import {
   updateAdminCandidate,
   getAdminCandidateRequests,
   updateAdminCandidateRequest,
+  getAdminCRMPipeline,
+  updateAdminCRMApplication,
 } from '../api/admin';
 import type { AdminTab } from '../components/layout/AdminLayout';
 import { Search, Globe, Phone, Mail, Calendar, Building, ExternalLink, Users, FileText, X, UserPlus } from 'lucide-react';
@@ -57,6 +67,24 @@ export default function AdminDashboardPage(): ReactNode {
   const [candidateRequests, setCandidateRequests] = useState<CandidateRequestAdminItem[]>([]);
   const [requestNotesMap, setRequestNotesMap] = useState<Record<number, string>>({});
   const [editingCentre, setEditingCentre] = useState<CentreAdminItem | null>(null);
+  const [crmVacancies, setCrmVacancies] = useState<CRMVacancySummary[]>([]);
+  const [crmApplications, setCrmApplications] = useState<CRMApplicationItem[]>([]);
+  const [crmSubView, setCrmSubView] = useState<'applications' | 'vacancies'>('applications');
+  const [crmVacancyFilter, setCrmVacancyFilter] = useState('');
+  const [editingCrmApp, setEditingCrmApp] = useState<CRMApplicationItem | null>(null);
+  const [crmModalForm, setCrmModalForm] = useState({
+    status: 'submitted' as CRMStage,
+    interview_scheduled_at: '',
+    interview_mode: 'video',
+    interview_location: '',
+    interview_feedback: '',
+    interview_outcome: 'pending',
+    offer_status: 'not_issued',
+    offer_role: '',
+    offer_compensation: '',
+    joining_status: 'not_confirmed',
+    joining_date: '',
+  });
   const [recruiterForm, setRecruiterForm] = useState({ name: '', email: '', phone_number: '', department: 'Recruitment Operations', password: '' });
   const [recruiterFeedback, setRecruiterFeedback] = useState<string | null>(null);
   const [inspectTarget, setInspectTarget] = useState<
@@ -121,6 +149,15 @@ export default function AdminDashboardPage(): ReactNode {
       .catch(err => console.error('Failed to load candidate requests:', err));
   };
 
+  const loadCRMPipeline = (vacancyId = crmVacancyFilter) => {
+    getAdminCRMPipeline(vacancyId)
+      .then((res) => {
+        setCrmVacancies(res.vacancies);
+        setCrmApplications(res.applications);
+      })
+      .catch(err => console.error('Failed to load CRM pipeline:', err));
+  };
+
   useEffect(() => {
     document.title = 'Dashboard | TheraLink Admin';
 
@@ -135,6 +172,7 @@ export default function AdminDashboardPage(): ReactNode {
       loadCentres();
       loadCandidates('', '');
       loadCandidateRequests();
+      loadCRMPipeline('');
       getAdminMe()
         .then((me) => {
           setAdminMe(me);
@@ -320,6 +358,47 @@ export default function AdminDashboardPage(): ReactNode {
         setEditingCentre(null);
       })
       .catch((err) => console.error('Failed to update centre:', err));
+  };
+
+  const openCrmModal = (app: CRMApplicationItem) => {
+    setEditingCrmApp(app);
+    setCrmModalForm({
+      status: app.status,
+      interview_scheduled_at: app.interview_scheduled_at ? app.interview_scheduled_at.slice(0, 16) : '',
+      interview_mode: app.interview_mode || 'video',
+      interview_location: app.interview_location || '',
+      interview_feedback: app.latest_interview?.feedback || '',
+      interview_outcome: app.latest_interview?.outcome || 'pending',
+      offer_status: app.offer_status || 'not_issued',
+      offer_role: app.offer_role || app.vacancy_title,
+      offer_compensation: app.offer_compensation || '',
+      joining_status: app.joining_status || 'not_confirmed',
+      joining_date: app.joining_date || '',
+    });
+  };
+
+  const handleSaveCrmUpdate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCrmApp) return;
+    updateAdminCRMApplication(editingCrmApp.id, {
+      status: crmModalForm.status,
+      ...(crmModalForm.interview_scheduled_at ? { interview_scheduled_at: crmModalForm.interview_scheduled_at } : {}),
+      interview_mode: crmModalForm.interview_mode,
+      interview_location: crmModalForm.interview_location,
+      interview_feedback: crmModalForm.interview_feedback,
+      interview_outcome: crmModalForm.interview_outcome,
+      offer_status: crmModalForm.offer_status,
+      offer_role: crmModalForm.offer_role,
+      offer_compensation: crmModalForm.offer_compensation,
+      joining_status: crmModalForm.joining_status,
+      joining_date: crmModalForm.joining_date || null,
+    })
+      .then((updated) => {
+        setCrmApplications((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+        setEditingCrmApp(null);
+        loadCRMPipeline(crmVacancyFilter);
+      })
+      .catch((err) => console.error('Failed to update CRM application:', err));
   };
 
   const activeInquiry = inquiries.find(iq => iq.id === selectedInquiryId) || null;
@@ -992,6 +1071,184 @@ export default function AdminDashboardPage(): ReactNode {
             </div>
           </div>
         </div>
+      ) : activeTab === 'crm' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <h2 style={{ fontSize: '1.75rem', fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-text-primary, #0f172a)' }}>
+                Recruitment CRM Pipeline
+              </h2>
+              <p style={{ color: 'var(--color-text-secondary, #64748b)', fontSize: '0.95rem' }}>
+                Track applications across stages, schedule interviews, issue offers, and confirm joining.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => setCrmSubView('applications')}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  border: crmSubView === 'applications' ? '1px solid #7c3aed' : '1px solid #cbd5e1',
+                  backgroundColor: crmSubView === 'applications' ? '#f5f3ff' : '#ffffff',
+                  color: crmSubView === 'applications' ? '#6d28d9' : '#475569',
+                }}
+              >
+                Application Pipeline
+              </button>
+              <button
+                type="button"
+                onClick={() => setCrmSubView('vacancies')}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  border: crmSubView === 'vacancies' ? '1px solid #7c3aed' : '1px solid #cbd5e1',
+                  backgroundColor: crmSubView === 'vacancies' ? '#f5f3ff' : '#ffffff',
+                  color: crmSubView === 'vacancies' ? '#6d28d9' : '#475569',
+                }}
+              >
+                Vacancy Pipeline
+              </button>
+            </div>
+          </div>
+
+          {crmSubView === 'vacancies' ? (
+            <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid var(--color-border-base, #e2e8f0)', overflow: 'hidden' }}>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                      <th style={{ padding: '14px 16px', fontWeight: 600 }}>Vacancy</th>
+                      <th style={{ padding: '14px 16px', fontWeight: 600 }}>Centre</th>
+                      <th style={{ padding: '14px 16px', fontWeight: 600 }}>Applicants</th>
+                      <th style={{ padding: '14px 16px', fontWeight: 600 }}>Stage Breakdown</th>
+                      <th style={{ padding: '14px 16px', fontWeight: 600 }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {crmVacancies.map((v) => (
+                      <tr key={v.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '14px 16px', fontWeight: 600, color: '#0f172a' }}>{v.title}</td>
+                        <td style={{ padding: '14px 16px', color: '#334155' }}>{v.centre_name}</td>
+                        <td style={{ padding: '14px 16px', fontWeight: 600 }}>{v.application_count}</td>
+                        <td style={{ padding: '14px 16px', fontSize: '0.8rem', color: '#475569' }}>
+                          New: {v.stage_counts.submitted || 0} • Shortlisted: {v.stage_counts.shortlisted || 0} • Interview: {v.stage_counts.interview_scheduled || 0} • Offer: {v.stage_counts.offer_issued || 0} • Joined: {v.stage_counts.joined || 0}
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCrmVacancyFilter(v.id);
+                              loadCRMPipeline(v.id);
+                              setCrmSubView('applications');
+                            }}
+                            style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #7c3aed', backgroundColor: '#f5f3ff', color: '#6d28d9', cursor: 'pointer' }}
+                          >
+                            View Applicants
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                <select
+                  value={crmVacancyFilter}
+                  onChange={(e) => {
+                    setCrmVacancyFilter(e.target.value);
+                    loadCRMPipeline(e.target.value);
+                  }}
+                  style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', backgroundColor: '#ffffff' }}
+                >
+                  <option value="">All Vacancies</option>
+                  {crmVacancies.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.title} ({v.centre_name})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                {(
+                  [
+                    { key: 'submitted', label: 'New / Applied' },
+                    { key: 'shortlisted', label: 'Shortlisted' },
+                    { key: 'interview_scheduled', label: 'Interview' },
+                    { key: 'selected', label: 'Selected / Offer' },
+                    { key: 'joined', label: 'Joining Confirmed' },
+                    { key: 'not_selected', label: 'Closed' },
+                  ] as const
+                ).map((col) => {
+                  const colApps = crmApplications.filter((a) =>
+                    col.key === 'selected' ? a.status === 'selected' || a.status === 'offer_issued' : a.status === col.key
+                  );
+                  return (
+                    <div
+                      key={col.key}
+                      style={{
+                        backgroundColor: '#f8fafc',
+                        borderRadius: '12px',
+                        border: '1px solid #e2e8f0',
+                        padding: '12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#334155', display: 'flex', justifyContent: 'space-between' }}>
+                        <span>{col.label}</span>
+                        <span>{colApps.length}</span>
+                      </div>
+                      {colApps.length === 0 ? (
+                        <div style={{ fontSize: '0.8rem', color: '#94a3b8', padding: '12px 0' }}>No candidates</div>
+                      ) : (
+                        colApps.map((app) => (
+                          <div
+                            key={app.id}
+                            style={{
+                              backgroundColor: '#ffffff',
+                              borderRadius: '10px',
+                              border: '1px solid #e2e8f0',
+                              padding: '10px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '4px',
+                            }}
+                          >
+                            <div style={{ fontWeight: 600, fontSize: '0.875rem', color: '#0f172a' }}>{app.therapist_name}</div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{app.vacancy_title}</div>
+                            <div style={{ fontSize: '0.72rem', color: '#475569' }}>{app.centre_name}</div>
+                            {app.joining_date ? (
+                              <div style={{ fontSize: '0.72rem', color: '#0f766e', fontWeight: 600 }}>Joining: {app.joining_date}</div>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => openCrmModal(app)}
+                              style={{ marginTop: '6px', padding: '4px 8px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #7c3aed', backgroundColor: '#f5f3ff', color: '#6d28d9', cursor: 'pointer', alignSelf: 'flex-start' }}
+                            >
+                              Manage Stage
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <div>
@@ -1216,6 +1473,77 @@ export default function AdminDashboardPage(): ReactNode {
               </div>
             )}
           </div>
+        </div>
+      ) : null}
+
+      {editingCrmApp ? (
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
+          <form
+            onSubmit={handleSaveCrmUpdate}
+            style={{ backgroundColor: '#ffffff', borderRadius: '14px', maxWidth: '520px', width: '100%', padding: '24px', boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '90vh', overflowY: 'auto' }}
+          >
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a' }}>
+              CRM Update: {editingCrmApp.therapist_name}
+            </h3>
+            <div style={{ fontSize: '0.8rem', color: '#64748b' }}>{editingCrmApp.vacancy_title} • {editingCrmApp.centre_name}</div>
+            <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>Pipeline Stage</label>
+            <select value={crmModalForm.status} onChange={(e) => setCrmModalForm((f) => ({ ...f, status: e.target.value as CRMStage }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}>
+              <option value="submitted">New / Applied</option>
+              <option value="shortlisted">Shortlisted</option>
+              <option value="interview_scheduled">Interview Scheduled</option>
+              <option value="selected">Selected</option>
+              <option value="offer_issued">Offer Issued</option>
+              <option value="joined">Joined</option>
+              <option value="not_selected">Closed / Not Selected</option>
+            </select>
+            <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>Schedule Interview</label>
+            <input type="datetime-local" value={crmModalForm.interview_scheduled_at} onChange={(e) => setCrmModalForm((f) => ({ ...f, interview_scheduled_at: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <select value={crmModalForm.interview_mode} onChange={(e) => setCrmModalForm((f) => ({ ...f, interview_mode: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}>
+                <option value="video">Video Call</option>
+                <option value="in_person">In Person</option>
+                <option value="phone">Phone Call</option>
+              </select>
+              <input type="text" placeholder="Meeting link / address" value={crmModalForm.interview_location} onChange={(e) => setCrmModalForm((f) => ({ ...f, interview_location: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            </div>
+            <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>Interview Feedback &amp; Outcome</label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <select value={crmModalForm.interview_outcome} onChange={(e) => setCrmModalForm((f) => ({ ...f, interview_outcome: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}>
+                <option value="pending">Pending Feedback</option>
+                <option value="recommended">Recommended</option>
+                <option value="hold">On Hold</option>
+                <option value="not_recommended">Not Recommended</option>
+              </select>
+              <input type="text" placeholder="Interview notes" value={crmModalForm.interview_feedback} onChange={(e) => setCrmModalForm((f) => ({ ...f, interview_feedback: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            </div>
+            <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>Offer &amp; Joining Confirmation</label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <select value={crmModalForm.offer_status} onChange={(e) => setCrmModalForm((f) => ({ ...f, offer_status: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}>
+                <option value="not_issued">Offer Not Issued</option>
+                <option value="issued">Offer Issued</option>
+                <option value="accepted">Offer Accepted</option>
+                <option value="declined">Offer Declined</option>
+              </select>
+              <input type="text" placeholder="Compensation" value={crmModalForm.offer_compensation} onChange={(e) => setCrmModalForm((f) => ({ ...f, offer_compensation: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <select value={crmModalForm.joining_status} onChange={(e) => setCrmModalForm((f) => ({ ...f, joining_status: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}>
+                <option value="not_confirmed">Joining Not Confirmed</option>
+                <option value="confirmed">Joining Confirmed</option>
+                <option value="joined">Joined</option>
+                <option value="did_not_join">Did Not Join</option>
+              </select>
+              <input type="date" value={crmModalForm.joining_date} onChange={(e) => setCrmModalForm((f) => ({ ...f, joining_date: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
+              <button type="button" onClick={() => setEditingCrmApp(null)} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', fontWeight: 600, cursor: 'pointer' }}>
+                Cancel
+              </button>
+              <button type="submit" style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', backgroundColor: '#7c3aed', color: '#ffffff', fontWeight: 600, cursor: 'pointer' }}>
+                Save Pipeline Update
+              </button>
+            </div>
+          </form>
         </div>
       ) : null}
 

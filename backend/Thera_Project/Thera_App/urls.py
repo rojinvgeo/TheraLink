@@ -56,6 +56,8 @@ from .views import (
     AdminVacancyReviewView,
     AdminCandidateViewSet,
     AdminCandidateRequestViewSet,
+    AdminCRMPipelineView,
+    AdminCRMApplicationUpdateView,
     CentreVacancyViewSet,
     CentreTherapistListView,
     CentreTherapistDetailView,
@@ -176,6 +178,8 @@ urlpatterns = [
     path('admin/recruiters/<uuid:pk>/', AdminRecruiterDetailView.as_view(), name='admin-recruiter-detail'),
     path('admin/activity-logs/', AdminActivityLogListView.as_view(), name='admin-activity-logs'),
     path('admin/vacancies/<uuid:pk>/review/', AdminVacancyReviewView.as_view(), name='admin-vacancy-review'),
+    path('admin/crm/pipeline/', AdminCRMPipelineView.as_view(), name='admin-crm-pipeline'),
+    path('admin/crm/applications/<uuid:pk>/', AdminCRMApplicationUpdateView.as_view(), name='admin-crm-application-update'),
     path('', include(router.urls)),
 ]
 

@@ -1596,6 +1596,49 @@ class AdminActivityLogSerializer(serializers.ModelSerializer):
         return obj.actor.email or obj.actor.username
 
 
+class AdminCRMApplicationSerializer(serializers.ModelSerializer):
+    therapist_name = serializers.SerializerMethodField()
+    therapist_email = serializers.EmailField(source='therapist.user.email', read_only=True)
+    therapist_phone = serializers.CharField(source='therapist.phone_number', read_only=True)
+    therapist_qualifications = serializers.CharField(source='therapist.qualifications', read_only=True)
+    vacancy_title = serializers.CharField(source='vacancy.title', read_only=True)
+    centre_name = serializers.SerializerMethodField()
+    latest_interview = serializers.SerializerMethodField()
+
+    class Meta:
+        model = JobApplication
+        fields = [
+            'id', 'vacancy', 'vacancy_title', 'centre_name',
+            'therapist', 'therapist_name', 'therapist_email', 'therapist_phone', 'therapist_qualifications',
+            'status', 'cover_note',
+            'interview_scheduled_at', 'interview_mode', 'interview_location', 'interview_instructions',
+            'latest_interview',
+            'offer_status', 'offer_role', 'offer_compensation', 'offer_notes',
+            'offer_issued_at', 'offer_responded_at',
+            'joining_status', 'joining_date',
+            'created_at', 'updated_at',
+        ]
+
+    def get_therapist_name(self, obj):
+        return f"{obj.therapist.user.first_name} {obj.therapist.user.last_name}".strip() or obj.therapist.user.email
+
+    def get_centre_name(self, obj):
+        return obj.vacancy.centre.centre_name if obj.vacancy.centre else 'TheraLink Direct'
+
+    def get_latest_interview(self, obj):
+        interview = obj.interviews.first()
+        if not interview:
+            return None
+        return {
+            'id': interview.id,
+            'scheduled_at': interview.scheduled_at.isoformat() if interview.scheduled_at else None,
+            'mode': interview.mode,
+            'location_or_link': interview.location_or_link,
+            'outcome': interview.outcome,
+            'feedback': interview.feedback,
+        }
+
+
 
 
 
