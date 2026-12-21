@@ -48,6 +48,11 @@ from .views import (
     CentreProfileDetailView,
     AdminCentreListView,
     AdminCentreVerifyView,
+    AdminMeView,
+    AdminPartnerVerifyView,
+    AdminRecruiterListCreateView,
+    AdminRecruiterDetailView,
+    AdminActivityLogListView,
     CentreVacancyViewSet,
     CentreTherapistListView,
     CentreTherapistDetailView,
@@ -160,6 +165,11 @@ urlpatterns = [
     path('admin/recruitment-requests/<uuid:pk>/', AdminRecruitmentRequestDetailView.as_view(), name='admin-recruitment-request-detail'),
     path('admin/centres/', AdminCentreListView.as_view(), name='admin-centre-list'),
     path('admin/centres/<int:pk>/', AdminCentreVerifyView.as_view(), name='admin-centre-verify'),
+    path('admin/me/', AdminMeView.as_view(), name='admin-me'),
+    path('admin/partners/<int:pk>/', AdminPartnerVerifyView.as_view(), name='admin-partner-verify'),
+    path('admin/recruiters/', AdminRecruiterListCreateView.as_view(), name='admin-recruiter-list'),
+    path('admin/recruiters/<uuid:pk>/', AdminRecruiterDetailView.as_view(), name='admin-recruiter-detail'),
+    path('admin/activity-logs/', AdminActivityLogListView.as_view(), name='admin-activity-logs'),
     path('', include(router.urls)),
 ]
 

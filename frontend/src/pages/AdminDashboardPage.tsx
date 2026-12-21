@@ -9,14 +9,16 @@ import type { Inquiry } from '../api/inquiries';
 import { getInquiries } from '../api/inquiries';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
 import { getVacancies, createVacancy, updateVacancy } from '../api/vacancies';
-import type { PartnerDetail } from '../api/partners';
-import { getAdminPartners } from '../api/partners';
+import type { PartnerDetail, PartnerVerificationStatus } from '../api/partners';
+import { getAdminPartners, updateAdminPartnerVerification } from '../api/partners';
 import type { TherapistAdminItem, TherapistVerificationStatus } from '../api/therapists';
 import { getAdminTherapists, updateAdminTherapistVerification } from '../api/therapists';
 import type { CentreAdminItem, CentreVerificationStatus } from '../api/centres';
 import { getAdminCentres, updateAdminCentreVerification } from '../api/centres';
+import type { AdminMe, InternalRecruiterItem } from '../api/admin';
+import { getAdminMe, getAdminRecruiters, createAdminRecruiter, updateAdminRecruiter } from '../api/admin';
 import type { AdminTab } from '../components/layout/AdminLayout';
-import { Search, Globe, Phone, Mail, Calendar, Building, ExternalLink, Users } from 'lucide-react';
+import { Search, Globe, Phone, Mail, Calendar, Building, ExternalLink, Users, FileText, X, UserPlus } from 'lucide-react';
 
 export default function AdminDashboardPage(): ReactNode {
   const navigate = useNavigate();
@@ -26,6 +28,21 @@ export default function AdminDashboardPage(): ReactNode {
   const [partners, setPartners] = useState<PartnerDetail[]>([]);
   const [therapists, setTherapists] = useState<TherapistAdminItem[]>([]);
   const [centres, setCentres] = useState<CentreAdminItem[]>([]);
+  const [adminMe, setAdminMe] = useState<AdminMe | null>(null);
+  const [recruiters, setRecruiters] = useState<InternalRecruiterItem[]>([]);
+  const [recruiterForm, setRecruiterForm] = useState({ name: '', email: '', phone_number: '', department: 'Recruitment Operations', password: '' });
+  const [recruiterFeedback, setRecruiterFeedback] = useState<string | null>(null);
+  const [inspectTarget, setInspectTarget] = useState<
+    | { type: 'therapist'; item: TherapistAdminItem }
+    | { type: 'centre'; item: CentreAdminItem }
+    | null
+  >(null);
+  const [rejectModal, setRejectModal] = useState<{
+    type: 'therapist' | 'centre' | 'partner';
+    id: number;
+    label: string;
+  } | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedInquiryId, setSelectedInquiryId] = useState<string | null>(null);
 
@@ -59,6 +76,12 @@ export default function AdminDashboardPage(): ReactNode {
       .catch(err => console.error('Failed to load centres:', err));
   };
 
+  const loadRecruiters = () => {
+    getAdminRecruiters()
+      .then(setRecruiters)
+      .catch(err => console.error('Failed to load recruiters:', err));
+  };
+
   useEffect(() => {
     document.title = 'Dashboard | TheraLink Admin';
 
@@ -71,23 +94,93 @@ export default function AdminDashboardPage(): ReactNode {
       loadPartners();
       loadTherapists();
       loadCentres();
+      getAdminMe()
+        .then((me) => {
+          setAdminMe(me);
+          if (me.is_superuser) {
+            loadRecruiters();
+          }
+        })
+        .catch(() => {});
     }
   }, [navigate]);
 
-  const handleTherapistStatusChange = (id: number, status: TherapistVerificationStatus) => {
-    updateAdminTherapistVerification(id, { verification_status: status })
+  const handleTherapistStatusChange = (id: number, status: TherapistVerificationStatus, notes?: string) => {
+    updateAdminTherapistVerification(id, { verification_status: status, verification_notes: notes })
       .then((updated) => {
         setTherapists((prev) => prev.map((t) => (t.id === id ? updated : t)));
       })
       .catch((err) => console.error('Failed to update therapist status:', err));
   };
 
-  const handleCentreStatusChange = (id: number, status: CentreVerificationStatus) => {
-    updateAdminCentreVerification(id, { verification_status: status })
+  const handleCentreStatusChange = (id: number, status: CentreVerificationStatus, notes?: string) => {
+    updateAdminCentreVerification(id, { verification_status: status, verification_notes: notes })
       .then((updated) => {
         setCentres((prev) => prev.map((c) => (c.id === id ? updated : c)));
       })
       .catch((err) => console.error('Failed to update centre status:', err));
+  };
+
+  const handlePartnerStatusChange = (id: number, status: PartnerVerificationStatus, notes?: string) => {
+    updateAdminPartnerVerification(id, { verification_status: status, verification_notes: notes })
+      .then((updated) => {
+        setPartners((prev) =>
+          prev.map((p) =>
+            p.id === id
+              ? {
+                  ...p,
+                  verification_status: updated.verification_status,
+                  verification_notes: updated.verification_notes,
+                  is_verified: updated.is_verified,
+                  verified_at: updated.verified_at,
+                }
+              : p
+          )
+        );
+      })
+      .catch((err) => console.error('Failed to update partner status:', err));
+  };
+
+  const handleConfirmReject = () => {
+    if (!rejectModal) return;
+    const reason = rejectReason.trim();
+    if (rejectModal.type === 'therapist') {
+      handleTherapistStatusChange(rejectModal.id, 'rejected', reason);
+    } else if (rejectModal.type === 'centre') {
+      handleCentreStatusChange(rejectModal.id, 'rejected', reason);
+    } else {
+      handlePartnerStatusChange(rejectModal.id, 'rejected', reason);
+    }
+    setRejectModal(null);
+    setRejectReason('');
+  };
+
+  const handleCreateRecruiter = (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecruiterFeedback(null);
+    createAdminRecruiter({
+      name: recruiterForm.name.trim(),
+      email: recruiterForm.email.trim(),
+      phone_number: recruiterForm.phone_number.trim(),
+      department: recruiterForm.department.trim() || 'Recruitment Operations',
+      ...(recruiterForm.password ? { password: recruiterForm.password } : {}),
+    })
+      .then((created) => {
+        setRecruiters((prev) => [created, ...prev]);
+        setRecruiterForm({ name: '', email: '', phone_number: '', department: 'Recruitment Operations', password: '' });
+        setRecruiterFeedback(`Recruiter ${created.full_name} added.`);
+      })
+      .catch((err: Error) => {
+        setRecruiterFeedback(err.message || 'Failed to add internal recruiter.');
+      });
+  };
+
+  const handleToggleRecruiterActive = (recruiter: InternalRecruiterItem) => {
+    updateAdminRecruiter(recruiter.id, { is_active: !recruiter.is_active })
+      .then((updated) => {
+        setRecruiters((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      })
+      .catch((err) => console.error('Failed to update recruiter:', err));
   };
 
   const handleSelectInquiry = (inquiry: Inquiry) => {
@@ -129,7 +222,7 @@ export default function AdminDashboardPage(): ReactNode {
   });
 
   return (
-    <AdminLayout activeTab={activeTab} setActiveTab={setActiveTab}>
+    <AdminLayout activeTab={activeTab} setActiveTab={setActiveTab} isSuperUser={Boolean(adminMe?.is_superuser)}>
       {activeTab === 'inquiries' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           {/* Header Panel */}
@@ -259,6 +352,8 @@ export default function AdminDashboardPage(): ReactNode {
                     <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Contact Details</th>
                     <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Website</th>
                     <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Joined Date</th>
+                    <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Status</th>
+                    <th style={{ padding: 'var(--space-4) var(--space-6)' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody style={{ color: 'var(--color-text-primary, #0f172a)' }}>
@@ -352,11 +447,40 @@ export default function AdminDashboardPage(): ReactNode {
                             })}
                           </div>
                         </td>
+                        <td style={{ padding: 'var(--space-4) var(--space-6)', textTransform: 'capitalize', fontWeight: 600 }}>
+                          {partner.verification_status || 'pending'}
+                          {partner.verification_notes ? (
+                            <div style={{ fontSize: '0.75rem', fontWeight: 400, color: '#64748b' }}>
+                              {partner.verification_notes}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td style={{ padding: 'var(--space-4) var(--space-6)' }}>
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => handlePartnerStatusChange(partner.id, 'verified', '')}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0d9488', backgroundColor: '#f0fdfa', color: '#0f766e', cursor: 'pointer' }}
+                            >
+                              Approve / Verify
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRejectReason(partner.verification_notes || '');
+                                setRejectModal({ type: 'partner', id: partner.id, label: partner.company_name });
+                              }}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #dc2626', backgroundColor: '#fef2f2', color: '#b91c1c', cursor: 'pointer' }}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={6} style={{
+                      <td colSpan={8} style={{
                         padding: 'var(--space-12) var(--space-6)',
                         textAlign: 'center',
                         color: 'var(--color-text-muted, #94a3b8)'
@@ -427,19 +551,32 @@ export default function AdminDashboardPage(): ReactNode {
                         </td>
                         <td style={{ padding: 'var(--space-4) var(--space-6)', textTransform: 'capitalize', fontWeight: 600 }}>
                           {t.verification_status}
+                          {t.verification_notes ? (
+                            <div style={{ fontSize: '0.75rem', fontWeight: 400, color: '#64748b' }}>{t.verification_notes}</div>
+                          ) : null}
                         </td>
                         <td style={{ padding: 'var(--space-4) var(--space-6)' }}>
                           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                             <button
                               type="button"
-                              onClick={() => handleTherapistStatusChange(t.id, 'verified')}
+                              onClick={() => setInspectTarget({ type: 'therapist', item: t })}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', color: '#334155', cursor: 'pointer' }}
+                            >
+                              Inspect
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleTherapistStatusChange(t.id, 'verified', '')}
                               style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0d9488', backgroundColor: '#f0fdfa', color: '#0f766e', cursor: 'pointer' }}
                             >
                               Verify
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleTherapistStatusChange(t.id, 'rejected')}
+                              onClick={() => {
+                                setRejectReason(t.verification_notes || '');
+                                setRejectModal({ type: 'therapist', id: t.id, label: t.name });
+                              }}
                               style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #dc2626', backgroundColor: '#fef2f2', color: '#b91c1c', cursor: 'pointer' }}
                             >
                               Reject
@@ -454,7 +591,7 @@ export default function AdminDashboardPage(): ReactNode {
             </div>
           </div>
         </div>
-      ) : (
+      ) : activeTab === 'centres' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <div>
             <h2 style={{ fontSize: '1.75rem', fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-text-primary, #0f172a)' }}>
@@ -495,19 +632,34 @@ export default function AdminDashboardPage(): ReactNode {
                           <div>{c.contact_person || '—'}</div>
                           <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{c.phone_number}</div>
                         </td>
-                        <td style={{ padding: '14px 16px', textTransform: 'capitalize' }}>{c.verification_status}</td>
+                        <td style={{ padding: '14px 16px', textTransform: 'capitalize' }}>
+                          {c.verification_status}
+                          {c.verification_notes ? (
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{c.verification_notes}</div>
+                          ) : null}
+                        </td>
                         <td style={{ padding: '14px 16px' }}>
-                          <div style={{ display: 'flex', gap: '8px' }}>
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                             <button
                               type="button"
-                              onClick={() => handleCentreStatusChange(c.id, 'verified')}
+                              onClick={() => setInspectTarget({ type: 'centre', item: c })}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', color: '#334155', cursor: 'pointer' }}
+                            >
+                              Inspect
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCentreStatusChange(c.id, 'verified', '')}
                               style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0d9488', backgroundColor: '#f0fdfa', color: '#0f766e', cursor: 'pointer' }}
                             >
                               Verify
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleCentreStatusChange(c.id, 'rejected')}
+                              onClick={() => {
+                                setRejectReason(c.verification_notes || '');
+                                setRejectModal({ type: 'centre', id: c.id, label: c.centre_name });
+                              }}
                               style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #dc2626', backgroundColor: '#fef2f2', color: '#b91c1c', cursor: 'pointer' }}
                             >
                               Reject
@@ -522,7 +674,271 @@ export default function AdminDashboardPage(): ReactNode {
             </div>
           </div>
         </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+          <div>
+            <h2 style={{ fontSize: '1.75rem', fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-text-primary, #0f172a)' }}>
+              Internal Recruiters
+            </h2>
+            <p style={{ color: 'var(--color-text-secondary, #64748b)', fontSize: '0.95rem' }}>
+              Create and manage internal recruiter staff accounts scoped to recruitment operations.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleCreateRecruiter}
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '12px',
+              border: '1px solid var(--color-border-base, #e2e8f0)',
+              padding: '20px',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gap: '12px',
+              alignItems: 'end',
+            }}
+          >
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>Full Name</label>
+              <input
+                type="text"
+                required
+                value={recruiterForm.name}
+                onChange={(e) => setRecruiterForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="Priya Nair"
+                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>Work Email</label>
+              <input
+                type="email"
+                required
+                value={recruiterForm.email}
+                onChange={(e) => setRecruiterForm((f) => ({ ...f, email: e.target.value }))}
+                placeholder="recruiter@theralink.in"
+                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>Phone</label>
+              <input
+                type="text"
+                value={recruiterForm.phone_number}
+                onChange={(e) => setRecruiterForm((f) => ({ ...f, phone_number: e.target.value }))}
+                placeholder="+91 9876543210"
+                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>Department</label>
+              <input
+                type="text"
+                value={recruiterForm.department}
+                onChange={(e) => setRecruiterForm((f) => ({ ...f, department: e.target.value }))}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>Initial Password</label>
+              <input
+                type="password"
+                minLength={6}
+                value={recruiterForm.password}
+                onChange={(e) => setRecruiterForm((f) => ({ ...f, password: e.target.value }))}
+                placeholder="Min 6 chars (optional)"
+                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
+            </div>
+            <button
+              type="submit"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                padding: '9px 14px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: '#7c3aed',
+                color: '#ffffff',
+                fontWeight: 600,
+                fontSize: '0.875rem',
+                cursor: 'pointer',
+              }}
+            >
+              <UserPlus size={16} />
+              Invite Recruiter
+            </button>
+          </form>
+
+          {recruiterFeedback ? (
+            <div style={{ padding: '10px 14px', borderRadius: '8px', backgroundColor: '#f5f3ff', color: '#5b21b6', fontSize: '0.875rem', fontWeight: 500 }}>
+              {recruiterFeedback}
+            </div>
+          ) : null}
+
+          <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid var(--color-border-base, #e2e8f0)', overflow: 'hidden' }}>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Recruiter</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Department</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Phone</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Status</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recruiters.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ padding: '32px 16px', textAlign: 'center', color: '#64748b' }}>
+                        No internal recruiters added yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    recruiters.map((r) => (
+                      <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '14px 16px' }}>
+                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{r.full_name}</div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{r.email}</div>
+                        </td>
+                        <td style={{ padding: '14px 16px', color: '#334155' }}>{r.department}</td>
+                        <td style={{ padding: '14px 16px', color: '#334155' }}>{r.phone_number || '—'}</td>
+                        <td style={{ padding: '14px 16px', fontWeight: 600, color: r.is_active ? '#0f766e' : '#b91c1c' }}>
+                          {r.is_active ? 'Active' : 'Inactive'}
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRecruiterActive(r)}
+                            style={{
+                              padding: '4px 10px',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              borderRadius: '6px',
+                              border: '1px solid #cbd5e1',
+                              backgroundColor: '#f8fafc',
+                              color: '#334155',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {r.is_active ? 'Deactivate' : 'Activate'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       )}
+
+      {inspectTarget ? (
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
+          <div style={{ backgroundColor: '#ffffff', borderRadius: '14px', maxWidth: '560px', width: '100%', padding: '24px', boxShadow: 'var(--shadow-lg)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#0f172a' }}>
+                {inspectTarget.type === 'therapist' ? `Therapist: ${inspectTarget.item.name}` : `Centre: ${inspectTarget.item.centre_name}`}
+              </h3>
+              <button type="button" onClick={() => setInspectTarget(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}>
+                <X size={20} />
+              </button>
+            </div>
+            {inspectTarget.type === 'therapist' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.875rem', color: '#334155' }}>
+                <div><strong>Email:</strong> {inspectTarget.item.email}</div>
+                <div><strong>Phone:</strong> {inspectTarget.item.phone_number}</div>
+                <div><strong>Location:</strong> {inspectTarget.item.location || '—'}</div>
+                <div><strong>Qualifications:</strong> {inspectTarget.item.qualifications || '—'}</div>
+                <div><strong>Specialisations:</strong> {inspectTarget.item.specialisations || '—'}</div>
+                <div><strong>License No:</strong> {inspectTarget.item.license_number || '—'}</div>
+                <div><strong>Experience:</strong> {inspectTarget.item.experience_years ?? 0} years</div>
+                <div style={{ marginTop: '8px', fontWeight: 600 }}>Uploaded Documents</div>
+                {inspectTarget.item.resume_url ? (
+                  <a href={inspectTarget.item.resume_url} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#7c3aed' }}>
+                    <FileText size={14} /> View Resume
+                  </a>
+                ) : (
+                  <div style={{ color: '#94a3b8' }}>No resume uploaded</div>
+                )}
+                {(inspectTarget.item.certificates || []).length > 0 ? (
+                  <ul style={{ margin: 0, paddingLeft: '18px' }}>
+                    {inspectTarget.item.certificates!.map((cert) => (
+                      <li key={cert.id}>
+                        {cert.file_url ? (
+                          <a href={cert.file_url} target="_blank" rel="noreferrer" style={{ color: '#7c3aed' }}>
+                            {cert.title}
+                          </a>
+                        ) : (
+                          cert.title
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div style={{ color: '#94a3b8' }}>No certificates uploaded</div>
+                )}
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.875rem', color: '#334155' }}>
+                <div><strong>Email:</strong> {inspectTarget.item.email}</div>
+                <div><strong>Contact Person:</strong> {inspectTarget.item.contact_person || '—'}</div>
+                <div><strong>Phone:</strong> {inspectTarget.item.phone_number}</div>
+                <div><strong>Location:</strong> {inspectTarget.item.location}</div>
+                <div><strong>Specialties:</strong> {inspectTarget.item.specialties || '—'}</div>
+                {inspectTarget.item.logo_url ? (
+                  <a href={inspectTarget.item.logo_url} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#7c3aed' }}>
+                    <ExternalLink size={14} /> View Centre Logo
+                  </a>
+                ) : null}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {rejectModal ? (
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
+          <div style={{ backgroundColor: '#ffffff', borderRadius: '14px', maxWidth: '440px', width: '100%', padding: '24px', boxShadow: 'var(--shadow-lg)' }}>
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
+              Reject {rejectModal.label}
+            </h3>
+            <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '12px' }}>
+              Provide a reason for rejection (saved in verification notes and activity log).
+            </p>
+            <textarea
+              rows={3}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="e.g., License certificate is illegible or expired"
+              style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', marginBottom: '16px' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setRejectModal(null);
+                  setRejectReason('');
+                }}
+                style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReject}
+                style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', backgroundColor: '#dc2626', color: '#ffffff', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Confirm Reject
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </AdminLayout>
   );
 }

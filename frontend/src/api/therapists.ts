@@ -154,19 +154,32 @@ export async function deleteTherapistDocument(
   });
 }
 
+export interface TherapistAdminCertificate {
+  id: string;
+  title: string;
+  file_url: string | null;
+  uploaded_at: string | null;
+}
+
 export interface TherapistAdminItem {
   id: number;
   name: string;
   email: string;
   phone_number: string;
+  location?: string | null;
   qualifications: string | null;
   specialisations: string | null;
+  experience_years?: number;
   license_number: string | null;
   completion_percentage: number;
   certificates_count: number;
+  resume_url?: string | null;
+  photo_url?: string | null;
+  certificates?: TherapistAdminCertificate[];
   verification_status: TherapistVerificationStatus;
   verification_notes: string | null;
   is_verified: boolean;
+  verified_at?: string | null;
   created_at: string;
 }
 

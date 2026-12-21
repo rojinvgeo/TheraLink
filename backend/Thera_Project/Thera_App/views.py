@@ -16,11 +16,11 @@ from rest_framework.views import APIView
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
-from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket
+from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre, IsSuperUser
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
-    PartnerRegisterSerializer, PartnerAdminSerializer,
+    PartnerRegisterSerializer, PartnerAdminSerializer, PartnerAdminVerifySerializer,
     PaymentVerifySerializer, PaymentRetrySerializer,
     CandidateSerializer, CandidateRequestSerializer, PartnerProfileUpdateSerializer,
     TestimonialSerializer, PartnerCentreSerializer,
@@ -45,6 +45,8 @@ from .serializers import (
     PayoutRequestSerializer,
     compute_partner_earnings_summary,
     PartnerSupportTicketSerializer,
+    InternalRecruiterSerializer,
+    AdminActivityLogSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -1053,16 +1055,27 @@ class TherapistDocumentView(APIView):
 
 # 30. Staff Therapist List & Verification Views
 class AdminTherapistListView(generics.ListAPIView):
-    queryset = TherapistProfile.objects.select_related('user').order_by('-created_at')
+    queryset = TherapistProfile.objects.select_related('user').prefetch_related('certificates').order_by('-created_at')
     serializer_class = TherapistAdminSerializer
     permission_classes = [IsAdminUser]
 
 
 class AdminTherapistVerifyView(generics.UpdateAPIView):
-    queryset = TherapistProfile.objects.select_related('user')
+    queryset = TherapistProfile.objects.select_related('user').prefetch_related('certificates')
     serializer_class = TherapistAdminSerializer
     permission_classes = [IsAdminUser]
     http_method_names = ['patch', 'head', 'options']
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        log_admin_action(
+            self.request.user,
+            f"therapist_{instance.verification_status}",
+            'therapist',
+            instance.id,
+            instance.user.get_full_name() or instance.user.email,
+            instance.verification_notes or '',
+        )
 
 
 def _resolve_vacancy_from_request(request):
@@ -1363,6 +1376,17 @@ class AdminCentreVerifyView(generics.UpdateAPIView):
     serializer_class = CentreAdminSerializer
     permission_classes = [IsAdminUser]
     http_method_names = ['patch', 'head', 'options']
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        log_admin_action(
+            self.request.user,
+            f"centre_{instance.verification_status}",
+            'centre',
+            instance.id,
+            instance.centre_name,
+            instance.verification_notes or '',
+        )
 
 
 class CentreVacancyViewSet(viewsets.ModelViewSet):
@@ -2476,6 +2500,94 @@ class PartnerSupportTicketListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         serializer.save(partner=self.request.user.partner_profile)
+
+
+def log_admin_action(actor, action, target_type, target_id='', target_label='', details=''):
+    AdminActivityLog.objects.create(
+        actor=actor if actor and actor.is_authenticated else None,
+        action=action,
+        target_type=target_type,
+        target_id=str(target_id),
+        target_label=target_label[:255],
+        details=details or '',
+    )
+
+
+class AdminMeView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        user = request.user
+        return Response({
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'name': user.get_full_name() or user.username,
+            'is_staff': user.is_staff,
+            'is_superuser': user.is_superuser,
+        })
+
+
+class AdminPartnerVerifyView(generics.UpdateAPIView):
+    queryset = PartnerProfile.objects.select_related('user')
+    serializer_class = PartnerAdminVerifySerializer
+    permission_classes = [IsAdminUser]
+    lookup_field = 'user_id'
+    lookup_url_kwarg = 'pk'
+    http_method_names = ['patch', 'head', 'options']
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        log_admin_action(
+            self.request.user,
+            f"partner_{instance.verification_status}",
+            'partner',
+            instance.user_id,
+            instance.company_name,
+            instance.verification_notes or '',
+        )
+
+
+class AdminRecruiterListCreateView(generics.ListCreateAPIView):
+    queryset = InternalRecruiterProfile.objects.select_related('user', 'invited_by').order_by('-created_at')
+    serializer_class = InternalRecruiterSerializer
+    permission_classes = [IsSuperUser]
+
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        log_admin_action(
+            self.request.user,
+            'recruiter_created',
+            'recruiter',
+            instance.id,
+            instance.user.get_full_name() or instance.user.email,
+            f"Department: {instance.department}",
+        )
+
+
+class AdminRecruiterDetailView(generics.RetrieveUpdateAPIView):
+    queryset = InternalRecruiterProfile.objects.select_related('user', 'invited_by')
+    serializer_class = InternalRecruiterSerializer
+    permission_classes = [IsSuperUser]
+    http_method_names = ['get', 'patch', 'head', 'options']
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        state = 'active' if instance.user.is_active else 'inactive'
+        log_admin_action(
+            self.request.user,
+            'recruiter_updated',
+            'recruiter',
+            instance.id,
+            instance.user.get_full_name() or instance.user.email,
+            f"Status: {state}; Department: {instance.department}",
+        )
+
+
+class AdminActivityLogListView(generics.ListAPIView):
+    queryset = AdminActivityLog.objects.select_related('actor').order_by('-created_at')[:100]
+    serializer_class = AdminActivityLogSerializer
+    permission_classes = [IsAdminUser]
 
 
 

@@ -12,18 +12,20 @@ import {
   User,
   Users,
   UserCheck,
-  Building2
+  Building2,
+  UserPlus
 } from 'lucide-react';
 
-export type AdminTab = 'inquiries' | 'vacancies' | 'partners' | 'therapists' | 'centres';
+export type AdminTab = 'inquiries' | 'vacancies' | 'partners' | 'therapists' | 'centres' | 'recruiters';
 
 export interface AdminLayoutProps {
   children: ReactNode;
   activeTab: AdminTab;
   setActiveTab: (tab: AdminTab) => void;
+  isSuperUser?: boolean;
 }
 
-export function AdminLayout({ children, activeTab, setActiveTab }: AdminLayoutProps): ReactNode {
+export function AdminLayout({ children, activeTab, setActiveTab, isSuperUser = false }: AdminLayoutProps): ReactNode {
   const navigate = useNavigate();
   const [isMobile, setIsMobile] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -75,6 +77,15 @@ export function AdminLayout({ children, activeTab, setActiveTab }: AdminLayoutPr
       label: 'Centres',
       icon: <Building2 size={20} />,
     },
+    ...(isSuperUser
+      ? [
+          {
+            id: 'recruiters' as const,
+            label: 'Internal Recruiters',
+            icon: <UserPlus size={20} />,
+          },
+        ]
+      : []),
   ];
 
   const handleNavClick = (tabId: AdminTab) => {

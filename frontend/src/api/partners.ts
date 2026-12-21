@@ -34,8 +34,11 @@ export async function registerPartner(input: PartnerRegisterInput): Promise<Part
   });
 }
 
+export type PartnerVerificationStatus = 'pending' | 'verified' | 'rejected';
+
 export interface PartnerDetail {
   id: number;
+  partner_profile_id?: number;
   name: string;
   email: string;
   date_joined: string;
@@ -43,11 +46,32 @@ export interface PartnerDetail {
   company_name: string;
   website?: string;
   country: string;
+  referral_code?: string;
+  verification_status?: PartnerVerificationStatus;
+  verification_notes?: string;
+  is_verified?: boolean;
+  verified_at?: string | null;
 }
 
 export async function getAdminPartners(): Promise<PartnerDetail[]> {
   return apiRequest<PartnerDetail[]>('/admin/partners/', {
     method: 'GET',
+  });
+}
+
+export async function updateAdminPartnerVerification(
+  id: number,
+  updates: { verification_status: PartnerVerificationStatus; verification_notes?: string }
+): Promise<{
+  id: number;
+  verification_status: PartnerVerificationStatus;
+  verification_notes: string;
+  is_verified: boolean;
+  verified_at: string | null;
+}> {
+  return apiRequest(`/admin/partners/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
   });
 }
 

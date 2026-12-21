@@ -47,5 +47,28 @@ test.describe('Admin Dashboard Partners Tab Flow', () => {
     // Clear search
     await searchInput.fill('');
     await expect(page.locator('p:has-text("No partners found")')).not.toBeVisible();
+
+    // 8. Verify Partners tab has Approval / Rejection actions
+    await expect(page.locator('th:has-text("Status")')).toBeVisible();
+    await expect(page.locator('th:has-text("Actions")')).toBeVisible();
+
+    // 9. Navigate to Therapists & Centres tabs and verify Inspect/Verify/Reject UI
+    await page.click('button:has-text("Therapists")');
+    await expect(page.locator('h2:has-text("Registered Therapists")')).toBeVisible();
+
+    await page.click('button:has-text("Centres")');
+    await expect(page.locator('h2:has-text("Registered Centres")')).toBeVisible();
+
+    // 10. Superuser Internal Recruiters tab
+    const recruitersTab = page.locator('button:has-text("Internal Recruiters")');
+    if (await recruitersTab.isVisible()) {
+      await recruitersTab.click();
+      await expect(page.locator('h2:has-text("Internal Recruiters")')).toBeVisible();
+      const uniqueEmail = `recruiter-${Date.now()}@theralink.in`;
+      await page.fill('input[placeholder="Priya Nair"]', 'Playwright Recruiter');
+      await page.fill('input[placeholder="recruiter@theralink.in"]', uniqueEmail);
+      await page.click('button:has-text("Invite Recruiter")');
+      await expect(page.locator(`text=${uniqueEmail}`)).toBeVisible({ timeout: 10000 });
+    }
   });
 });

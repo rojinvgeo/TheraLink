@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile, Interview, TherapistReferral
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile, Interview, TherapistReferral, InternalRecruiterProfile, AdminActivityLog
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -2808,6 +2808,173 @@ class PartnerReferralStory115Tests(APITestCase):
         self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(len(list_resp.data), 1)
         self.assertEqual(list_resp.data[0]['subject'], 'Commission query')
+
+
+class AdminStory121Tests(APITestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username='superadmin',
+            email='superadmin@theralink.in',
+            password='Password123!',
+            first_name='Super',
+            last_name='Admin',
+        )
+        self.staff_user = User.objects.create_user(
+            username='staffrecruiter',
+            email='staff@theralink.in',
+            password='Password123!',
+            first_name='Staff',
+            last_name='Recruiter',
+            is_staff=True,
+            is_superuser=False,
+        )
+        self.therapist_user = User.objects.create_user(
+            username='therapist121@example.com',
+            email='therapist121@example.com',
+            password='Password123!',
+            first_name='Asha',
+            last_name='Menon',
+        )
+        self.therapist = TherapistProfile.objects.create(
+            user=self.therapist_user,
+            phone_number='+91 9876543210',
+            qualifications='MOT',
+            specialisations='OT',
+            license_number='OT-121',
+            verification_status='pending',
+        )
+        self.centre_user = User.objects.create_user(
+            username='centre121@example.com',
+            email='centre121@example.com',
+            password='Password123!',
+        )
+        self.centre = CentreProfile.objects.create(
+            user=self.centre_user,
+            centre_name='Bloom CDC',
+            contact_person='Dr. Rao',
+            phone_number='+91 9123456780',
+            location='Kochi',
+            verification_status='pending',
+        )
+        self.partner_user = User.objects.create_user(
+            username='partner121@example.com',
+            email='partner121@example.com',
+            password='Password123!',
+            first_name='Vikram',
+            last_name='S',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.partner_user,
+            phone_number='+91 9988776655',
+            company_name='CareBridge Partners',
+            country='India',
+        )
+
+    def test_non_admin_cannot_verify_or_manage_recruiters(self):
+        self.client.force_authenticate(user=self.therapist_user)
+        resp_t = self.client.patch(
+            reverse('admin-therapist-verify', args=[self.therapist.id]),
+            {'verification_status': 'verified'},
+            format='json',
+        )
+        self.assertEqual(resp_t.status_code, status.HTTP_403_FORBIDDEN)
+
+        resp_c = self.client.patch(
+            reverse('admin-centre-verify', args=[self.centre.id]),
+            {'verification_status': 'verified'},
+            format='json',
+        )
+        self.assertEqual(resp_c.status_code, status.HTTP_403_FORBIDDEN)
+
+        resp_p = self.client.patch(
+            reverse('admin-partner-verify', args=[self.partner_user.id]),
+            {'verification_status': 'verified'},
+            format='json',
+        )
+        self.assertEqual(resp_p.status_code, status.HTTP_403_FORBIDDEN)
+
+        resp_r = self.client.post(
+            reverse('admin-recruiter-list'),
+            {'name': 'Blocked', 'email': 'blocked@theralink.in'},
+            format='json',
+        )
+        self.assertEqual(resp_r.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_staff_admin_verifies_users_and_logs_activity(self):
+        self.client.force_authenticate(user=self.staff_user)
+
+        t_resp = self.client.patch(
+            reverse('admin-therapist-verify', args=[self.therapist.id]),
+            {'verification_status': 'verified', 'verification_notes': 'License checked'},
+            format='json',
+        )
+        self.assertEqual(t_resp.status_code, status.HTTP_200_OK)
+        self.therapist.refresh_from_db()
+        self.assertTrue(self.therapist.is_verified)
+        self.assertIsNotNone(self.therapist.verified_at)
+
+        c_resp = self.client.patch(
+            reverse('admin-centre-verify', args=[self.centre.id]),
+            {'verification_status': 'rejected', 'verification_notes': 'Missing registration doc'},
+            format='json',
+        )
+        self.assertEqual(c_resp.status_code, status.HTTP_200_OK)
+        self.centre.refresh_from_db()
+        self.assertFalse(self.centre.is_verified)
+        self.assertEqual(self.centre.verification_notes, 'Missing registration doc')
+
+        p_resp = self.client.patch(
+            reverse('admin-partner-verify', args=[self.partner_user.id]),
+            {'verification_status': 'verified', 'verification_notes': 'Partner approved'},
+            format='json',
+        )
+        self.assertEqual(p_resp.status_code, status.HTTP_200_OK)
+        self.partner.refresh_from_db()
+        self.assertTrue(self.partner.is_verified)
+
+        logs_resp = self.client.get(reverse('admin-activity-logs'))
+        self.assertEqual(logs_resp.status_code, status.HTTP_200_OK)
+        actions = [entry['action'] for entry in logs_resp.data]
+        self.assertIn('therapist_verified', actions)
+        self.assertIn('centre_rejected', actions)
+        self.assertIn('partner_verified', actions)
+
+        # Staff non-superuser cannot manage internal recruiters
+        rec_denied = self.client.get(reverse('admin-recruiter-list'))
+        self.assertEqual(rec_denied.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_superadmin_creates_and_toggles_internal_recruiter(self):
+        self.client.force_authenticate(user=self.superuser)
+
+        create_resp = self.client.post(
+            reverse('admin-recruiter-list'),
+            {
+                'name': 'Priya Nair',
+                'email': 'priya.recruiter@theralink.in',
+                'phone_number': '+91 9000011111',
+                'department': 'Clinical Staffing',
+                'password': 'RecruitPass123!',
+            },
+            format='json',
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        recruiter_id = create_resp.data['id']
+        recruiter_user = User.objects.get(email='priya.recruiter@theralink.in')
+        self.assertTrue(recruiter_user.is_staff)
+        self.assertFalse(recruiter_user.is_superuser)
+
+        # Toggle inactive
+        patch_resp = self.client.patch(
+            reverse('admin-recruiter-detail', args=[recruiter_id]),
+            {'is_active': False},
+            format='json',
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        recruiter_user.refresh_from_db()
+        self.assertFalse(recruiter_user.is_active)
+
+        self.assertTrue(AdminActivityLog.objects.filter(action='recruiter_created').exists())
+        self.assertTrue(AdminActivityLog.objects.filter(action='recruiter_updated').exists())
 
 
 

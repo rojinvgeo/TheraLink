@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -133,20 +133,53 @@ class PartnerRegisterSerializer(serializers.Serializer):
 
 class PartnerAdminSerializer(serializers.ModelSerializer):
     name = serializers.SerializerMethodField()
+    partner_profile_id = serializers.IntegerField(source='partner_profile.id', read_only=True)
     phone_number = serializers.CharField(source='partner_profile.phone_number')
     company_name = serializers.CharField(source='partner_profile.company_name')
     website = serializers.CharField(source='partner_profile.website', allow_null=True, required=False)
     country = serializers.CharField(source='partner_profile.country')
+    referral_code = serializers.CharField(source='partner_profile.referral_code', read_only=True)
+    verification_status = serializers.CharField(source='partner_profile.verification_status', read_only=True)
+    verification_notes = serializers.CharField(source='partner_profile.verification_notes', read_only=True)
+    is_verified = serializers.BooleanField(source='partner_profile.is_verified', read_only=True)
+    verified_at = serializers.DateTimeField(source='partner_profile.verified_at', read_only=True)
 
     class Meta:
         model = User
         fields = [
-            'id', 'name', 'email', 'date_joined',
-            'phone_number', 'company_name', 'website', 'country'
+            'id', 'partner_profile_id', 'name', 'email', 'date_joined',
+            'phone_number', 'company_name', 'website', 'country',
+            'referral_code', 'verification_status', 'verification_notes',
+            'is_verified', 'verified_at',
         ]
 
     def get_name(self, obj):
         return f"{obj.first_name} {obj.last_name}".strip() or obj.username
+
+
+class PartnerAdminVerifySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PartnerProfile
+        fields = [
+            'id', 'verification_status', 'verification_notes', 'is_verified', 'verified_at',
+        ]
+        read_only_fields = ['id', 'is_verified', 'verified_at']
+
+    def update(self, instance, validated_data):
+        from django.utils import timezone
+        new_status = validated_data.get('verification_status', instance.verification_status)
+        instance.verification_status = new_status
+        if 'verification_notes' in validated_data:
+            instance.verification_notes = validated_data['verification_notes'] or ''
+        if new_status == 'verified':
+            instance.is_verified = True
+            if not instance.verified_at:
+                instance.verified_at = timezone.now()
+        else:
+            instance.is_verified = False
+            instance.verified_at = None
+        instance.save()
+        return instance
 
 
 class PaymentVerifySerializer(serializers.Serializer):
@@ -409,19 +442,24 @@ class TherapistAdminSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source='user.email', read_only=True)
     completion_percentage = serializers.SerializerMethodField()
     certificates_count = serializers.SerializerMethodField()
+    resume_url = serializers.SerializerMethodField()
+    photo_url = serializers.SerializerMethodField()
+    certificates = serializers.SerializerMethodField()
 
     class Meta:
         model = TherapistProfile
         fields = [
-            'id', 'name', 'email', 'phone_number', 'qualifications',
-            'specialisations', 'license_number', 'completion_percentage',
-            'certificates_count', 'verification_status', 'verification_notes',
-            'is_verified', 'created_at',
+            'id', 'name', 'email', 'phone_number', 'location', 'qualifications',
+            'specialisations', 'experience_years', 'license_number', 'completion_percentage',
+            'certificates_count', 'resume_url', 'photo_url', 'certificates',
+            'verification_status', 'verification_notes',
+            'is_verified', 'verified_at', 'created_at',
         ]
         read_only_fields = [
-            'id', 'name', 'email', 'phone_number', 'qualifications',
-            'specialisations', 'license_number', 'completion_percentage',
-            'certificates_count', 'is_verified', 'created_at',
+            'id', 'name', 'email', 'phone_number', 'location', 'qualifications',
+            'specialisations', 'experience_years', 'license_number', 'completion_percentage',
+            'certificates_count', 'resume_url', 'photo_url', 'certificates',
+            'is_verified', 'verified_at', 'created_at',
         ]
 
     def get_name(self, obj):
@@ -433,6 +471,45 @@ class TherapistAdminSerializer(serializers.ModelSerializer):
 
     def get_certificates_count(self, obj):
         return obj.certificates.count()
+
+    def _abs_url(self, file_field):
+        if not file_field:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(file_field.url) if request else file_field.url
+
+    def get_resume_url(self, obj):
+        return self._abs_url(obj.resume)
+
+    def get_photo_url(self, obj):
+        return self._abs_url(obj.photo)
+
+    def get_certificates(self, obj):
+        return [
+            {
+                'id': str(cert.id),
+                'title': cert.title,
+                'file_url': self._abs_url(cert.file),
+                'uploaded_at': cert.uploaded_at.isoformat() if cert.uploaded_at else None,
+            }
+            for cert in obj.certificates.all()
+        ]
+
+    def update(self, instance, validated_data):
+        from django.utils import timezone
+        new_status = validated_data.get('verification_status', instance.verification_status)
+        instance.verification_status = new_status
+        if 'verification_notes' in validated_data:
+            instance.verification_notes = validated_data['verification_notes'] or ''
+        if new_status == 'verified':
+            instance.is_verified = True
+            if not instance.verified_at:
+                instance.verified_at = timezone.now()
+        else:
+            instance.is_verified = False
+            instance.verified_at = None
+        instance.save()
+        return instance
 
 
 class SavedJobSerializer(serializers.ModelSerializer):
@@ -1399,6 +1476,105 @@ class TherapistReferralSerializer(serializers.ModelSerializer):
             consent_timestamp=timezone.now(),
             **validated_data,
         )
+
+
+class InternalRecruiterSerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(source='user.id', read_only=True)
+    name = serializers.CharField(write_only=True, required=False)
+    full_name = serializers.SerializerMethodField(read_only=True)
+    email = serializers.EmailField(source='user.email')
+    is_active = serializers.BooleanField(source='user.is_active', required=False)
+    password = serializers.CharField(write_only=True, required=False, min_length=6)
+    invited_by_email = serializers.EmailField(source='invited_by.email', read_only=True, default='')
+
+    class Meta:
+        model = InternalRecruiterProfile
+        fields = [
+            'id', 'user_id', 'name', 'full_name', 'email',
+            'phone_number', 'department', 'is_active', 'password',
+            'invited_by_email', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'user_id', 'full_name', 'invited_by_email', 'created_at', 'updated_at']
+
+    def get_full_name(self, obj):
+        return f"{obj.user.first_name} {obj.user.last_name}".strip() or obj.user.email
+
+    def validate_email(self, value):
+        email = value.strip().lower()
+        qs = User.objects.filter(email__iexact=email)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.user_id)
+        if qs.exists():
+            raise serializers.ValidationError('A user with this email already exists.')
+        return email
+
+    def create(self, validated_data):
+        from django.utils.crypto import get_random_string
+        user_data = validated_data.pop('user', {})
+        email = user_data.get('email', '').strip().lower()
+        full_name = validated_data.pop('name', '').strip()
+        password = validated_data.pop('password', None) or get_random_string(16)
+        parts = full_name.split(None, 1)
+        first_name = parts[0] if parts else ''
+        last_name = parts[1] if len(parts) > 1 else ''
+        user = User.objects.create_user(
+            username=email,
+            email=email,
+            password=password,
+            first_name=first_name,
+            last_name=last_name,
+            is_staff=True,
+            is_superuser=False,
+            is_active=True,
+        )
+        request = self.context.get('request')
+        invited_by = request.user if request and request.user.is_authenticated else None
+        return InternalRecruiterProfile.objects.create(
+            user=user,
+            invited_by=invited_by,
+            **validated_data,
+        )
+
+    def update(self, instance, validated_data):
+        user_data = validated_data.pop('user', {})
+        full_name = validated_data.pop('name', None)
+        user = instance.user
+        user_changed = False
+        if 'email' in user_data:
+            email = user_data['email'].strip().lower()
+            user.email = email
+            user.username = email
+            user_changed = True
+        if 'is_active' in user_data:
+            user.is_active = user_data['is_active']
+            user_changed = True
+        if full_name is not None:
+            parts = full_name.strip().split(None, 1)
+            user.first_name = parts[0] if parts else ''
+            user.last_name = parts[1] if len(parts) > 1 else ''
+            user_changed = True
+        if user_changed:
+            user.save()
+        for attr, val in validated_data.items():
+            setattr(instance, attr, val)
+        instance.save()
+        return instance
+
+
+class AdminActivityLogSerializer(serializers.ModelSerializer):
+    actor_email = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AdminActivityLog
+        fields = [
+            'id', 'actor_email', 'action', 'target_type',
+            'target_id', 'target_label', 'details', 'created_at',
+        ]
+
+    def get_actor_email(self, obj):
+        if not obj.actor:
+            return 'System'
+        return obj.actor.email or obj.actor.username
 
 
 

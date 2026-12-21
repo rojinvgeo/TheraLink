@@ -128,12 +128,26 @@ def generate_partner_referral_code():
 
 
 class PartnerProfile(models.Model):
+    VERIFICATION_STATUS_CHOICES = [
+        ('pending', 'Pending Verification'),
+        ('verified', 'Verified'),
+        ('rejected', 'Rejected'),
+    ]
+
     user = models.OneToOneField('auth.User', on_delete=models.CASCADE, related_name='partner_profile')
     phone_number = models.CharField(max_length=50)
     company_name = models.CharField(max_length=255)
     website = models.CharField(max_length=255, blank=True, null=True)
     country = models.CharField(max_length=100, default='India')
     referral_code = models.CharField(max_length=20, unique=True, blank=True, null=True)
+    verification_status = models.CharField(
+        max_length=20,
+        choices=VERIFICATION_STATUS_CHOICES,
+        default='pending',
+    )
+    verification_notes = models.TextField(blank=True, default='')
+    is_verified = models.BooleanField(default=False)
+    verified_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -918,6 +932,52 @@ class PartnerSupportTicket(models.Model):
 
     def __str__(self):
         return f"{self.partner.company_name} - {self.subject} ({self.status})"
+
+
+class InternalRecruiterProfile(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.OneToOneField('auth.User', on_delete=models.CASCADE, related_name='recruiter_profile')
+    phone_number = models.CharField(max_length=50, blank=True, default='')
+    department = models.CharField(max_length=100, default='Recruitment Operations')
+    invited_by = models.ForeignKey(
+        'auth.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invited_recruiters',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.get_full_name() or self.user.email} ({self.department})"
+
+
+class AdminActivityLog(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor = models.ForeignKey(
+        'auth.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='admin_activity_logs',
+    )
+    action = models.CharField(max_length=100)
+    target_type = models.CharField(max_length=60)
+    target_id = models.CharField(max_length=64, blank=True, default='')
+    target_label = models.CharField(max_length=255, blank=True, default='')
+    details = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        actor_name = self.actor.email or self.actor.username if self.actor else 'System'
+        return f"{actor_name}: {self.action} {self.target_type} ({self.target_label})"
 
 
 
