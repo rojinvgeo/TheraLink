@@ -16,7 +16,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
@@ -30,7 +30,7 @@ from .serializers import (
     SavedJobSerializer, JobApplicationSerializer, PartnerJobApplicationUpdateSerializer,
     JobAlertPreferenceSerializer, TherapistPasswordChangeSerializer,
     CentreRegisterSerializer, CentreLoginSerializer, CentreProfileSerializer, CentreAdminSerializer,
-    CentreVacancySerializer,
+    CentreVacancySerializer, CentreTherapistSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -1369,6 +1369,123 @@ class CentreVacancyViewSet(viewsets.ModelViewSet):
                 vacancy.posted_at = timezone.now()
                 vacancy.save(update_fields=['posted_at'])
             notify_matching_job_alerts(vacancy)
+
+
+def _centre_has_therapist_resume_consent(centre, therapist):
+    if therapist.share_resume_with_centres:
+        return True
+    return JobApplication.objects.filter(therapist=therapist, vacancy__centre=centre).exists()
+
+
+class CentreTherapistListView(generics.ListAPIView):
+    serializer_class = CentreTherapistSerializer
+    permission_classes = [IsVerifiedCentre]
+
+    def get_queryset(self):
+        qs = TherapistProfile.objects.filter(is_verified=True).select_related('user').order_by('-experience_years', '-created_at')
+        params = self.request.query_params
+
+        search = (params.get('search') or params.get('q') or '').strip()
+        if search:
+            qs = qs.filter(
+                Q(user__first_name__icontains=search)
+                | Q(user__last_name__icontains=search)
+                | Q(specialisations__icontains=search)
+                | Q(qualifications__icontains=search)
+                | Q(location__icontains=search)
+                | Q(bio__icontains=search)
+            )
+
+        specialisation = (params.get('specialisation') or '').strip()
+        if specialisation:
+            qs = qs.filter(specialisations__icontains=specialisation)
+
+        location = (params.get('location') or '').strip()
+        if location:
+            qs = qs.filter(Q(location__icontains=location) | Q(preferred_location__icontains=location))
+
+        exp = (params.get('experience_years') or '').strip()
+        if exp:
+            try:
+                qs = qs.filter(experience_years__gte=int(exp))
+            except ValueError:
+                pass
+
+        preferred_job_type = (params.get('preferred_job_type') or '').strip()
+        if preferred_job_type:
+            qs = qs.filter(preferred_job_type__iexact=preferred_job_type)
+
+        shortlisted = (params.get('shortlisted') or '').strip().lower()
+        if shortlisted in ('true', '1', 'yes'):
+            qs = qs.filter(shortlisted_by__centre=self.request.user.centre_profile)
+
+        return qs
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        centre = self.request.user.centre_profile
+        context['centre'] = centre
+        context['shortlisted_ids'] = set(
+            CentreShortlist.objects.filter(centre=centre).values_list('therapist_id', flat=True)
+        )
+        context['applied_therapist_ids'] = set(
+            JobApplication.objects.filter(vacancy__centre=centre).values_list('therapist_id', flat=True)
+        )
+        return context
+
+
+class CentreTherapistDetailView(generics.RetrieveAPIView):
+    serializer_class = CentreTherapistSerializer
+    permission_classes = [IsVerifiedCentre]
+    queryset = TherapistProfile.objects.filter(is_verified=True).select_related('user')
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context['centre'] = self.request.user.centre_profile
+        return context
+
+
+class CentreTherapistShortlistToggleView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def post(self, request, pk, *args, **kwargs):
+        from django.shortcuts import get_object_or_404
+        therapist = get_object_or_404(TherapistProfile, pk=pk, is_verified=True)
+        centre = request.user.centre_profile
+        existing = CentreShortlist.objects.filter(centre=centre, therapist=therapist).first()
+        if existing:
+            existing.delete()
+            return Response({'shortlisted': False, 'therapist_id': therapist.id}, status=status.HTTP_200_OK)
+        CentreShortlist.objects.create(centre=centre, therapist=therapist)
+        return Response({'shortlisted': True, 'therapist_id': therapist.id}, status=status.HTTP_201_CREATED)
+
+
+class CentreTherapistResumeDownloadView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def get(self, request, pk, *args, **kwargs):
+        from django.http import FileResponse
+        from django.shortcuts import get_object_or_404
+
+        therapist = get_object_or_404(TherapistProfile, pk=pk, is_verified=True)
+        centre = request.user.centre_profile
+        if not _centre_has_therapist_resume_consent(centre, therapist):
+            return Response(
+                {
+                    'detail': 'Therapist has not authorised resume sharing with your centre. Consent or a job application is required.'
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not therapist.resume:
+            return Response(
+                {'detail': 'No resume uploaded by this therapist.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return FileResponse(
+            therapist.resume.open('rb'),
+            as_attachment=True,
+            filename=os.path.basename(therapist.resume.name),
+        )
 
 
 

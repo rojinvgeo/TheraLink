@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -815,6 +815,60 @@ class CentreVacancySerializer(serializers.ModelSerializer):
             elif Vacancy.objects.filter(slug=cleaned).exclude(pk=self.instance.pk).exists():
                 raise serializers.ValidationError({'slug': ['A vacancy with this slug already exists.']})
         return attrs
+
+
+class CentreTherapistSerializer(serializers.ModelSerializer):
+    full_name = serializers.SerializerMethodField()
+    is_shortlisted = serializers.SerializerMethodField()
+    has_resume = serializers.SerializerMethodField()
+    resume_authorised = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TherapistProfile
+        fields = [
+            'id',
+            'full_name',
+            'location',
+            'preferred_location',
+            'qualifications',
+            'specialisations',
+            'experience_years',
+            'experience_details',
+            'bio',
+            'preferred_job_type',
+            'notice_period',
+            'expected_salary',
+            'is_verified',
+            'is_shortlisted',
+            'has_resume',
+            'resume_authorised',
+        ]
+
+    def get_full_name(self, obj):
+        return obj.user.get_full_name().strip() or 'Verified Therapist'
+
+    def get_is_shortlisted(self, obj):
+        shortlisted_ids = self.context.get('shortlisted_ids')
+        if shortlisted_ids is not None:
+            return obj.id in shortlisted_ids
+        centre = self.context.get('centre')
+        if not centre:
+            return False
+        return CentreShortlist.objects.filter(centre=centre, therapist=obj).exists()
+
+    def get_has_resume(self, obj):
+        return bool(obj.resume)
+
+    def get_resume_authorised(self, obj):
+        if obj.share_resume_with_centres:
+            return True
+        applied_ids = self.context.get('applied_therapist_ids')
+        if applied_ids is not None:
+            return obj.id in applied_ids
+        centre = self.context.get('centre')
+        if not centre:
+            return False
+        return JobApplication.objects.filter(therapist=obj, vacancy__centre=centre).exists()
 
 
 

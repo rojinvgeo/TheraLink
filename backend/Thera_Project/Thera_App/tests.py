@@ -1810,6 +1810,173 @@ class CentrePortalStory102Tests(APITestCase):
         self.assertTrue(Vacancy.objects.filter(pk=vacancy_id).exists())
 
 
+class CentrePortalStory103Tests(APITestCase):
+    def setUp(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.register_url = reverse('centre-register')
+        self.therapists_url = reverse('centre-therapist-list')
+
+        self.verified_centre_token = self._create_centre('verified-c@thera.in', 'Verified CDC', verified=True)
+        self.other_centre_token = self._create_centre('other-c@thera.in', 'Other CDC', verified=True)
+        self.unverified_centre_token = self._create_centre('unverified-c@thera.in', 'Pending CDC', verified=False)
+
+        self.verified_centre = CentreProfile.objects.get(user__username='verified-c@thera.in')
+
+        self.therapist_consented = self._create_therapist(
+            email='speech@thera.in',
+            first_name='Asha',
+            last_name='Nair',
+            location='Bengaluru',
+            specialisations='Speech Therapy, Early Intervention',
+            experience_years=4,
+            preferred_job_type='full_time',
+            is_verified=True,
+            share_resume=True,
+            resume_file=SimpleUploadedFile('asha-resume.pdf', b'%PDF-1.4 consented', content_type='application/pdf'),
+        )
+        self.therapist_locked = self._create_therapist(
+            email='ot@thera.in',
+            first_name='Meera',
+            last_name='Iyer',
+            location='Chennai',
+            specialisations='Occupational Therapy',
+            experience_years=2,
+            preferred_job_type='part_time',
+            is_verified=True,
+            share_resume=False,
+            resume_file=SimpleUploadedFile('meera-resume.pdf', b'%PDF-1.4 locked', content_type='application/pdf'),
+        )
+        self.therapist_unverified = self._create_therapist(
+            email='pending-t@thera.in',
+            first_name='Pending',
+            last_name='Therapist',
+            location='Bengaluru',
+            specialisations='Speech Therapy',
+            experience_years=5,
+            preferred_job_type='full_time',
+            is_verified=False,
+            share_resume=True,
+        )
+
+    def _create_centre(self, email, name, verified=False):
+        resp = self.client.post(
+            self.register_url,
+            {
+                'centre_name': name,
+                'contact_person': 'Director',
+                'email': email,
+                'phone_number': '+91 9800011122',
+                'location': 'Bengaluru',
+                'password': 'Password@123',
+                'confirm_password': 'Password@123',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        if verified:
+            centre = CentreProfile.objects.get(user__username=email)
+            centre.verification_status = 'verified'
+            centre.is_verified = True
+            centre.save()
+        return resp.data['token']
+
+    def _create_therapist(
+        self,
+        email,
+        first_name,
+        last_name,
+        location,
+        specialisations,
+        experience_years,
+        preferred_job_type,
+        is_verified,
+        share_resume,
+        resume_file=None,
+    ):
+        user = User.objects.create_user(
+            username=email,
+            email=email,
+            password='Password@123',
+            first_name=first_name,
+            last_name=last_name,
+        )
+        return TherapistProfile.objects.create(
+            user=user,
+            phone_number='+91 9900011223',
+            location=location,
+            specialisations=specialisations,
+            qualifications='MASLP',
+            experience_years=experience_years,
+            preferred_job_type=preferred_job_type,
+            is_verified=is_verified,
+            verification_status='verified' if is_verified else 'pending',
+            share_resume_with_centres=share_resume,
+            resume=resume_file,
+        )
+
+    def test_unverified_centre_blocked_from_therapist_search_and_resume(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.unverified_centre_token)
+        self.assertEqual(self.client.get(self.therapists_url).status_code, status.HTTP_403_FORBIDDEN)
+        resume_url = reverse('centre-therapist-resume', kwargs={'pk': self.therapist_consented.id})
+        self.assertEqual(self.client.get(resume_url).status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_verified_centre_filters_and_shortlists_therapists(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.verified_centre_token)
+        resp = self.client.get(
+            self.therapists_url,
+            {'specialisation': 'Speech', 'location': 'Bengaluru', 'experience_years': '3', 'preferred_job_type': 'full_time'},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data), 1)
+        self.assertEqual(resp.data[0]['id'], self.therapist_consented.id)
+        self.assertTrue(resp.data[0]['resume_authorised'])
+
+        # Shortlist toggle
+        shortlist_url = reverse('centre-therapist-shortlist', kwargs={'pk': self.therapist_consented.id})
+        toggle_on = self.client.post(shortlist_url)
+        self.assertEqual(toggle_on.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(toggle_on.data['shortlisted'])
+
+        shortlisted_resp = self.client.get(self.therapists_url, {'shortlisted': 'true'})
+        self.assertEqual(len(shortlisted_resp.data), 1)
+
+        toggle_off = self.client.post(shortlist_url)
+        self.assertEqual(toggle_off.status_code, status.HTTP_200_OK)
+        self.assertFalse(toggle_off.data['shortlisted'])
+
+    def test_resume_download_requires_consent_or_application(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.verified_centre_token)
+
+        # Consented therapist -> 200 OK
+        consented_url = reverse('centre-therapist-resume', kwargs={'pk': self.therapist_consented.id})
+        ok_resp = self.client.get(consented_url)
+        self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
+
+        # Locked therapist without application -> 403 Forbidden
+        locked_url = reverse('centre-therapist-resume', kwargs={'pk': self.therapist_locked.id})
+        denied_resp = self.client.get(locked_url)
+        self.assertEqual(denied_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Once locked therapist applies to verified_centre's vacancy, verified_centre can download
+        vacancy = Vacancy.objects.create(
+            centre=self.verified_centre,
+            title='OT Role',
+            slug='ot-role-103',
+            status='active',
+            summary='OT summary',
+        )
+        JobApplication.objects.create(therapist=self.therapist_locked, vacancy=vacancy)
+
+        allowed_resp = self.client.get(locked_url)
+        self.assertEqual(allowed_resp.status_code, status.HTTP_200_OK)
+
+        # Other centre still cannot download locked therapist's resume -> 403 Forbidden
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.other_centre_token)
+        other_denied = self.client.get(locked_url)
+        self.assertEqual(other_denied.status_code, status.HTTP_403_FORBIDDEN)
+
+
 
 
 

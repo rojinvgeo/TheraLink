@@ -1,4 +1,4 @@
-import { apiRequest } from './client';
+import { API_BASE_URL, apiRequest } from './client';
 import { mapBackendVacancy } from './vacancies';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
 
@@ -202,4 +202,95 @@ export async function deleteCentreVacancy(id: string): Promise<void> {
   await apiRequest<void>(`/centre/vacancies/${id}/`, {
     method: 'DELETE',
   });
+}
+
+export interface CentreTherapistItem {
+  id: number;
+  full_name: string;
+  location: string | null;
+  preferred_location: string | null;
+  qualifications: string | null;
+  specialisations: string | null;
+  experience_years: number;
+  experience_details: string | null;
+  bio: string | null;
+  preferred_job_type: string | null;
+  notice_period: string | null;
+  expected_salary: string | null;
+  is_verified: boolean;
+  is_shortlisted: boolean;
+  has_resume: boolean;
+  resume_authorised: boolean;
+}
+
+export interface CentreTherapistFilters {
+  search?: string;
+  specialisation?: string;
+  location?: string;
+  experience_years?: string;
+  preferred_job_type?: string;
+  shortlisted?: boolean;
+}
+
+export async function searchCentreTherapists(
+  filters?: CentreTherapistFilters
+): Promise<CentreTherapistItem[]> {
+  const params = new URLSearchParams();
+  if (filters?.search?.trim()) params.set('search', filters.search.trim());
+  if (filters?.specialisation?.trim()) params.set('specialisation', filters.specialisation.trim());
+  if (filters?.location?.trim()) params.set('location', filters.location.trim());
+  if (filters?.experience_years?.trim()) params.set('experience_years', filters.experience_years.trim());
+  if (filters?.preferred_job_type?.trim()) params.set('preferred_job_type', filters.preferred_job_type.trim());
+  if (filters?.shortlisted) params.set('shortlisted', 'true');
+  const qs = params.toString();
+  return apiRequest<CentreTherapistItem[]>(`/centre/therapists/${qs ? `?${qs}` : ''}`, {
+    method: 'GET',
+  });
+}
+
+export async function getCentreTherapistDetail(id: number): Promise<CentreTherapistItem> {
+  return apiRequest<CentreTherapistItem>(`/centre/therapists/${id}/`, {
+    method: 'GET',
+  });
+}
+
+export async function toggleCentreShortlist(
+  id: number
+): Promise<{ shortlisted: boolean; therapist_id: number }> {
+  return apiRequest<{ shortlisted: boolean; therapist_id: number }>(
+    `/centre/therapists/${id}/shortlist/`,
+    { method: 'POST' }
+  );
+}
+
+export async function downloadCentreTherapistResume(
+  id: number,
+  fallbackName = 'therapist-resume.pdf'
+): Promise<void> {
+  const token = localStorage.getItem('theralink_centre_token');
+  const response = await fetch(`${API_BASE_URL}/centre/therapists/${id}/resume/`, {
+    method: 'GET',
+    headers: token ? { Authorization: `Token ${token}` } : {},
+  });
+
+  if (!response.ok) {
+    let message = 'Unable to download resume.';
+    try {
+      const err = await response.json();
+      if (err?.detail) message = err.detail;
+    } catch {
+      // ignore non-JSON error
+    }
+    throw new Error(message);
+  }
+
+  const blob = await response.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = fallbackName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(blobUrl);
 }

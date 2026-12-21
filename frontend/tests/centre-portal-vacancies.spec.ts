@@ -71,6 +71,10 @@ test.describe('Story 10.2: Centre Vacancy Posting, Editing & Closing', () => {
       await route.fulfill({ json: profileState });
     });
 
+    await page.route('**/api/v1/centre/therapists/', async (route) => {
+      await route.fulfill({ json: [] });
+    });
+
     await page.route('**/api/v1/centre/vacancies/', async (route) => {
       const method = route.request().method();
       if (method === 'GET') {

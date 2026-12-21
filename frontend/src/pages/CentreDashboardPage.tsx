@@ -19,6 +19,11 @@ import {
   Trash2,
   XCircle,
   X,
+  Search,
+  Bookmark,
+  Download,
+  UserCheck,
+  Lock,
 } from 'lucide-react';
 import { Card, Button, Badge, Input, Alert } from '../components/ui';
 import {
@@ -29,11 +34,15 @@ import {
   createCentreVacancy,
   updateCentreVacancy,
   deleteCentreVacancy,
+  searchCentreTherapists,
+  toggleCentreShortlist,
+  downloadCentreTherapistResume,
 } from '../api/centres';
 import type {
   CentreProfileData,
   CentreVerificationStatus,
   CentreVacancyInput,
+  CentreTherapistItem,
 } from '../api/centres';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
 
@@ -125,6 +134,20 @@ export default function CentreDashboardPage(): ReactNode {
   const [vacDescription, setVacDescription] = useState('');
   const [vacFormError, setVacFormError] = useState<string | null>(null);
 
+  // Therapist search & shortlist state
+  const [therapists, setTherapists] = useState<CentreTherapistItem[]>([]);
+  const [therapistsLoading, setTherapistsLoading] = useState(false);
+  const [therapistError, setTherapistError] = useState<string | null>(null);
+  const [filterSearch, setFilterSearch] = useState('');
+  const [filterSpecialisation, setFilterSpecialisation] = useState('');
+  const [filterLocation, setFilterLocation] = useState('');
+  const [filterExperience, setFilterExperience] = useState('');
+  const [filterJobType, setFilterJobType] = useState('');
+  const [filterShortlistedOnly, setFilterShortlistedOnly] = useState(false);
+  const [selectedTherapist, setSelectedTherapist] = useState<CentreTherapistItem | null>(null);
+  const [resumeDownloading, setResumeDownloading] = useState(false);
+  const [resumeMessage, setResumeMessage] = useState<string | null>(null);
+
   const syncForm = (data: CentreProfileData) => {
     setProfile(data);
     setCentreName(data.centre_name || '');
@@ -178,6 +201,80 @@ export default function CentreDashboardPage(): ReactNode {
       cancelled = true;
     };
   }, [profile?.is_verified]);
+
+  useEffect(() => {
+    if (!profile?.is_verified) {
+      setTherapists([]);
+      return;
+    }
+    let cancelled = false;
+    setTherapistsLoading(true);
+    setTherapistError(null);
+    searchCentreTherapists()
+      .then((list) => {
+        if (!cancelled) setTherapists(list);
+      })
+      .catch(() => {
+        if (!cancelled) setTherapistError('Unable to load verified therapists.');
+      })
+      .finally(() => {
+        if (!cancelled) setTherapistsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.is_verified]);
+
+  const handleTherapistSearch = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
+    setTherapistsLoading(true);
+    setTherapistError(null);
+    try {
+      const list = await searchCentreTherapists({
+        search: filterSearch,
+        specialisation: filterSpecialisation,
+        location: filterLocation,
+        experience_years: filterExperience,
+        preferred_job_type: filterJobType,
+        shortlisted: filterShortlistedOnly,
+      });
+      setTherapists(list);
+    } catch {
+      setTherapistError('Unable to search therapists right now.');
+    } finally {
+      setTherapistsLoading(false);
+    }
+  };
+
+  const handleToggleShortlist = async (therapist: CentreTherapistItem) => {
+    try {
+      const res = await toggleCentreShortlist(therapist.id);
+      setTherapists((prev) =>
+        prev.map((item) =>
+          item.id === therapist.id ? { ...item, is_shortlisted: res.shortlisted } : item
+        )
+      );
+      if (selectedTherapist?.id === therapist.id) {
+        setSelectedTherapist({ ...selectedTherapist, is_shortlisted: res.shortlisted });
+      }
+    } catch {
+      setTherapistError('Unable to update shortlist status.');
+    }
+  };
+
+  const handleDownloadResume = async (therapist: CentreTherapistItem) => {
+    setResumeDownloading(true);
+    setResumeMessage(null);
+    try {
+      const safeName = `${therapist.full_name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-resume.pdf`;
+      await downloadCentreTherapistResume(therapist.id, safeName);
+      setResumeMessage('Resume downloaded.');
+    } catch (err) {
+      setResumeMessage(err instanceof Error ? err.message : 'Unable to download resume.');
+    } finally {
+      setResumeDownloading(false);
+    }
+  };
 
   useEffect(() => {
     if (!editingVacancy && vacTitle) {
@@ -677,9 +774,270 @@ export default function CentreDashboardPage(): ReactNode {
                 </>
               )}
             </Card>
+
+            <Card className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 flex flex-col gap-5">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  Search Therapists
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Filter verified therapists by specialisation, location, experience, and job type. Resumes are downloadable only with therapist authorisation.
+                </p>
+              </div>
+
+              {!profile.is_verified ? (
+                <Alert
+                  variant="info"
+                  title="Verification Required"
+                  description="Your centre must be verified by TheraLink staff before searching therapists or downloading authorised resumes."
+                />
+              ) : (
+                <>
+                  <form onSubmit={handleTherapistSearch} className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <Input
+                      aria-label="Search therapists"
+                      placeholder="Keyword, name, or qualification..."
+                      value={filterSearch}
+                      onChange={(e) => setFilterSearch(e.target.value)}
+                    />
+                    <Input
+                      aria-label="Filter specialisation"
+                      placeholder="Specialisation (e.g. Speech Therapy)"
+                      value={filterSpecialisation}
+                      onChange={(e) => setFilterSpecialisation(e.target.value)}
+                    />
+                    <Input
+                      aria-label="Filter location"
+                      placeholder="Location (e.g. Bengaluru)"
+                      value={filterLocation}
+                      onChange={(e) => setFilterLocation(e.target.value)}
+                    />
+                    <Input
+                      aria-label="Minimum experience years"
+                      type="number"
+                      min={0}
+                      placeholder="Min experience (years)"
+                      value={filterExperience}
+                      onChange={(e) => setFilterExperience(e.target.value)}
+                    />
+                    <select
+                      aria-label="Filter preferred job type"
+                      value={filterJobType}
+                      onChange={(e) => setFilterJobType(e.target.value)}
+                      className="h-10 rounded-xl border border-slate-200 px-3 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                    >
+                      <option value="">All Job Types</option>
+                      <option value="full_time">Full Time</option>
+                      <option value="part_time">Part Time</option>
+                      <option value="contract">Contract</option>
+                      <option value="temporary">Temporary</option>
+                      <option value="other">Other</option>
+                    </select>
+                    <div className="flex items-center justify-between gap-3">
+                      <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={filterShortlistedOnly}
+                          onChange={(e) => setFilterShortlistedOnly(e.target.checked)}
+                          className="rounded border-slate-300"
+                        />
+                        <span>Shortlisted only</span>
+                      </label>
+                      <Button type="submit" variant="teal" size="sm" icon={<Search size={14} />}>
+                        Search
+                      </Button>
+                    </div>
+                  </form>
+
+                  {therapistError && <Alert variant="error" title="Error" description={therapistError} />}
+
+                  {therapistsLoading ? (
+                    <div className="flex items-center gap-2 text-sm text-slate-600 py-4">
+                      <RefreshCw className="animate-spin text-accent-teal" size={16} />
+                      <span>Searching verified therapists...</span>
+                    </div>
+                  ) : therapists.length === 0 ? (
+                    <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-sm text-slate-600">
+                      No verified therapists match your filters.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      {therapists.map((therapist) => (
+                        <div
+                          key={therapist.id}
+                          className="border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                        >
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-semibold text-slate-900">{therapist.full_name}</h3>
+                              <Badge variant="teal" icon={<UserCheck size={12} />}>
+                                Verified
+                              </Badge>
+                              {therapist.is_shortlisted && (
+                                <Badge variant="purple" icon={<Bookmark size={12} />}>
+                                  Shortlisted
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                              {therapist.specialisations && <span>{therapist.specialisations}</span>}
+                              {therapist.location && <span>{therapist.location}</span>}
+                              <span>{therapist.experience_years} yrs exp</span>
+                              {therapist.preferred_job_type && (
+                                <span>
+                                  {getEmploymentTypeLabel(
+                                    therapist.preferred_job_type as Vacancy['employmentType']
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                            {therapist.qualifications && (
+                              <p className="text-xs text-slate-600">Qualifications: {therapist.qualifications}</p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                              type="button"
+                              variant={therapist.is_shortlisted ? 'teal' : 'outline'}
+                              size="sm"
+                              icon={<Bookmark size={14} />}
+                              onClick={() => handleToggleShortlist(therapist)}
+                            >
+                              {therapist.is_shortlisted ? 'Shortlisted' : 'Shortlist'}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setResumeMessage(null);
+                                setSelectedTherapist(therapist);
+                              }}
+                            >
+                              View Profile
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
           </>
         ) : null}
       </main>
+
+      {selectedTherapist && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="therapist-profile-drawer-title"
+        >
+          <div className="bg-white w-full max-w-lg h-full overflow-y-auto p-6 shadow-2xl flex flex-col gap-5">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+              <div>
+                <h2 id="therapist-profile-drawer-title" className="font-display text-xl font-bold text-slate-900">
+                  {selectedTherapist.full_name}
+                </h2>
+                <p className="text-xs text-slate-600 mt-1">
+                  {selectedTherapist.specialisations || 'Verified Therapy Specialist'}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close therapist profile"
+                onClick={() => setSelectedTherapist(null)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
+                <p className="text-xs text-slate-500">Location</p>
+                <p className="font-medium text-slate-900">{selectedTherapist.location || 'Not specified'}</p>
+              </div>
+              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
+                <p className="text-xs text-slate-500">Experience</p>
+                <p className="font-medium text-slate-900">{selectedTherapist.experience_years} years</p>
+              </div>
+              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
+                <p className="text-xs text-slate-500">Preferred Job Type</p>
+                <p className="font-medium text-slate-900">
+                  {getEmploymentTypeLabel(selectedTherapist.preferred_job_type as Vacancy['employmentType'])}
+                </p>
+              </div>
+              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
+                <p className="text-xs text-slate-500">Availability / Notice</p>
+                <p className="font-medium text-slate-900">{selectedTherapist.notice_period || 'Not specified'}</p>
+              </div>
+            </div>
+
+            {selectedTherapist.qualifications && (
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Qualifications</h3>
+                <p className="text-sm text-slate-800 mt-1">{selectedTherapist.qualifications}</p>
+              </div>
+            )}
+
+            {selectedTherapist.bio && (
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Bio</h3>
+                <p className="text-sm text-slate-700 mt-1">{selectedTherapist.bio}</p>
+              </div>
+            )}
+
+            {selectedTherapist.experience_details && (
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Experience Details</h3>
+                <p className="text-sm text-slate-700 mt-1">{selectedTherapist.experience_details}</p>
+              </div>
+            )}
+
+            <div className="border-t border-slate-200 pt-4 flex flex-col gap-3">
+              {resumeMessage && <Alert variant="info" title="Resume Status" description={resumeMessage} />}
+
+              {!selectedTherapist.resume_authorised ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2">
+                  <Lock size={15} className="shrink-0 mt-0.5" />
+                  <span>
+                    Resume download is locked. Therapist consent or a job application to your centre is required before downloading.
+                  </span>
+                </div>
+              ) : !selectedTherapist.has_resume ? (
+                <p className="text-xs text-slate-600">Therapist has not uploaded a resume yet.</p>
+              ) : null}
+
+              <div className="flex items-center justify-between gap-3">
+                <Button
+                  type="button"
+                  variant={selectedTherapist.is_shortlisted ? 'teal' : 'outline'}
+                  size="sm"
+                  icon={<Bookmark size={14} />}
+                  onClick={() => handleToggleShortlist(selectedTherapist)}
+                >
+                  {selectedTherapist.is_shortlisted ? 'Shortlisted' : 'Shortlist Candidate'}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="teal"
+                  size="sm"
+                  icon={<Download size={14} />}
+                  disabled={!selectedTherapist.resume_authorised || !selectedTherapist.has_resume || resumeDownloading}
+                  onClick={() => handleDownloadResume(selectedTherapist)}
+                >
+                  {resumeDownloading ? 'Downloading...' : 'Download Resume'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {vacancyModalOpen && (
         <div

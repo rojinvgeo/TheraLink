@@ -49,6 +49,10 @@ from .views import (
     AdminCentreListView,
     AdminCentreVerifyView,
     CentreVacancyViewSet,
+    CentreTherapistListView,
+    CentreTherapistDetailView,
+    CentreTherapistShortlistToggleView,
+    CentreTherapistResumeDownloadView,
 )
 
 router = DefaultRouter()
@@ -100,6 +104,10 @@ urlpatterns = [
     path('centre/logout/', CentreLogoutView.as_view(), name='centre-logout'),
     path('centre/check-auth/', CentreCheckAuthView.as_view(), name='centre-check-auth'),
     path('centre/profile/', CentreProfileDetailView.as_view(), name='centre-profile-detail'),
+    path('centre/therapists/', CentreTherapistListView.as_view(), name='centre-therapist-list'),
+    path('centre/therapists/<int:pk>/', CentreTherapistDetailView.as_view(), name='centre-therapist-detail'),
+    path('centre/therapists/<int:pk>/shortlist/', CentreTherapistShortlistToggleView.as_view(), name='centre-therapist-shortlist'),
+    path('centre/therapists/<int:pk>/resume/', CentreTherapistResumeDownloadView.as_view(), name='centre-therapist-resume'),
     path('admin/centres/', AdminCentreListView.as_view(), name='admin-centre-list'),
     path('admin/centres/<int:pk>/', AdminCentreVerifyView.as_view(), name='admin-centre-verify'),
     path('', include(router.urls)),

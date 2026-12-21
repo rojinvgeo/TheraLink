@@ -329,6 +329,7 @@ class TherapistProfile(models.Model):
     notice_period = models.CharField(max_length=100, blank=True, null=True)
     photo = models.FileField(upload_to='therapists/photos/', blank=True, null=True)
     resume = models.FileField(upload_to='therapists/resumes/', blank=True, null=True)
+    share_resume_with_centres = models.BooleanField(default=False)
     verification_status = models.CharField(
         max_length=20,
         choices=VERIFICATION_STATUS_CHOICES,
@@ -533,6 +534,20 @@ class CentreProfile(models.Model):
 
     def __str__(self):
         return f"{self.centre_name} (Verified: {self.is_verified})"
+
+
+class CentreShortlist(models.Model):
+    centre = models.ForeignKey(CentreProfile, on_delete=models.CASCADE, related_name='shortlists')
+    therapist = models.ForeignKey(TherapistProfile, on_delete=models.CASCADE, related_name='shortlisted_by')
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('centre', 'therapist')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.centre.centre_name} -> {self.therapist}"
 
 
 
