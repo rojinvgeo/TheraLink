@@ -24,6 +24,10 @@ import {
   Download,
   UserCheck,
   Lock,
+  Calendar,
+  MessageSquare,
+  Star,
+  Users,
 } from 'lucide-react';
 import { Card, Button, Badge, Input, Alert } from '../components/ui';
 import {
@@ -37,12 +41,21 @@ import {
   searchCentreTherapists,
   toggleCentreShortlist,
   downloadCentreTherapistResume,
+  getCentreVacancyApplications,
+  shortlistCentreApplication,
+  shortlistTherapistForVacancy,
+  scheduleCentreInterview,
+  submitCentreInterviewFeedback,
 } from '../api/centres';
 import type {
   CentreProfileData,
   CentreVerificationStatus,
   CentreVacancyInput,
   CentreTherapistItem,
+  CentreVacancyApplicationItem,
+  CentreInterviewItem,
+  InterviewMode,
+  InterviewOutcome,
 } from '../api/centres';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
 
@@ -147,6 +160,29 @@ export default function CentreDashboardPage(): ReactNode {
   const [selectedTherapist, setSelectedTherapist] = useState<CentreTherapistItem | null>(null);
   const [resumeDownloading, setResumeDownloading] = useState(false);
   const [resumeMessage, setResumeMessage] = useState<string | null>(null);
+  const [shortlistVacancyId, setShortlistVacancyId] = useState('');
+
+  const [pipelineVacancy, setPipelineVacancy] = useState<Vacancy | null>(null);
+  const [pipelineTab, setPipelineTab] = useState<'all' | 'shortlisted'>('all');
+  const [applications, setApplications] = useState<CentreVacancyApplicationItem[]>([]);
+  const [applicationsLoading, setApplicationsLoading] = useState(false);
+  const [pipelineError, setPipelineError] = useState<string | null>(null);
+  const [pipelineSuccess, setPipelineSuccess] = useState<string | null>(null);
+
+  const [scheduleModalApp, setScheduleModalApp] = useState<CentreVacancyApplicationItem | null>(null);
+  const [schedDateTime, setSchedDateTime] = useState('');
+  const [schedMode, setSchedMode] = useState<InterviewMode>('video');
+  const [schedLocation, setSchedLocation] = useState('');
+  const [schedInstructions, setSchedInstructions] = useState('');
+  const [schedSaving, setSchedSaving] = useState(false);
+  const [schedError, setSchedError] = useState<string | null>(null);
+
+  const [feedbackModalInterview, setFeedbackModalInterview] = useState<CentreInterviewItem | null>(null);
+  const [fbText, setFbText] = useState('');
+  const [fbRating, setFbRating] = useState<number>(5);
+  const [fbOutcome, setFbOutcome] = useState<Exclude<InterviewOutcome, 'pending'>>('recommended');
+  const [fbSaving, setFbSaving] = useState(false);
+  const [fbError, setFbError] = useState<string | null>(null);
 
   const syncForm = (data: CentreProfileData) => {
     setProfile(data);
@@ -273,6 +309,124 @@ export default function CentreDashboardPage(): ReactNode {
       setResumeMessage(err instanceof Error ? err.message : 'Unable to download resume.');
     } finally {
       setResumeDownloading(false);
+    }
+  };
+
+  const openVacancyPipeline = async (vacancy: Vacancy, initialTab: 'all' | 'shortlisted' = 'all') => {
+    setPipelineVacancy(vacancy);
+    setPipelineTab(initialTab);
+    setPipelineError(null);
+    setPipelineSuccess(null);
+    setApplicationsLoading(true);
+    try {
+      const list = await getCentreVacancyApplications(vacancy.id);
+      setApplications(list);
+    } catch (err: unknown) {
+      setPipelineError(err instanceof Error ? err.message : 'Unable to load vacancy candidates.');
+    } finally {
+      setApplicationsLoading(false);
+    }
+  };
+
+  const handleShortlistApplicant = async (app: CentreVacancyApplicationItem) => {
+    setPipelineError(null);
+    setPipelineSuccess(null);
+    try {
+      const updated = await shortlistCentreApplication(app.id);
+      setApplications((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setPipelineTab('shortlisted');
+      setPipelineSuccess(`${updated.therapist_name} moved to Shortlisted.`);
+    } catch (err: unknown) {
+      setPipelineError(err instanceof Error ? err.message : 'Unable to shortlist candidate.');
+    }
+  };
+
+  const handleShortlistTherapistToVacancy = async () => {
+    if (!selectedTherapist || !shortlistVacancyId) return;
+    setResumeMessage(null);
+    try {
+      const updated = await shortlistTherapistForVacancy(shortlistVacancyId, selectedTherapist.id);
+      setResumeMessage(`${selectedTherapist.full_name} shortlisted for ${updated.vacancy_title}.`);
+      setTherapists((prev) =>
+        prev.map((item) =>
+          item.id === selectedTherapist.id ? { ...item, is_shortlisted: true } : item
+        )
+      );
+      setSelectedTherapist((prev) => (prev ? { ...prev, is_shortlisted: true } : prev));
+    } catch (err: unknown) {
+      setResumeMessage(err instanceof Error ? err.message : 'Unable to shortlist candidate for vacancy.');
+    }
+  };
+
+  const openScheduleModal = (app: CentreVacancyApplicationItem) => {
+    setScheduleModalApp(app);
+    setSchedDateTime('');
+    setSchedMode('video');
+    setSchedLocation('');
+    setSchedInstructions('');
+    setSchedError(null);
+  };
+
+  const handleScheduleInterview = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!scheduleModalApp || !schedDateTime) return;
+    setSchedSaving(true);
+    setSchedError(null);
+    try {
+      const isoDateTime = new Date(schedDateTime).toISOString();
+      const res = await scheduleCentreInterview(scheduleModalApp.id, {
+        scheduled_at: isoDateTime,
+        mode: schedMode,
+        location_or_link: schedLocation.trim(),
+        instructions: schedInstructions.trim(),
+      });
+      setApplications((prev) =>
+        prev.map((item) => (item.id === res.application.id ? res.application : item))
+      );
+      setPipelineSuccess(`Interview scheduled for ${res.application.therapist_name}.`);
+      setScheduleModalApp(null);
+    } catch (err: unknown) {
+      setSchedError(err instanceof Error ? err.message : 'Unable to schedule interview.');
+    } finally {
+      setSchedSaving(false);
+    }
+  };
+
+  const openFeedbackModal = (interview: CentreInterviewItem) => {
+    setFeedbackModalInterview(interview);
+    setFbText(interview.feedback || '');
+    setFbRating(interview.rating || 5);
+    setFbOutcome(
+      interview.outcome && interview.outcome !== 'pending' ? interview.outcome : 'recommended'
+    );
+    setFbError(null);
+  };
+
+  const handleFeedbackSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!feedbackModalInterview) return;
+    setFbSaving(true);
+    setFbError(null);
+    try {
+      const updatedInterview = await submitCentreInterviewFeedback(feedbackModalInterview.id, {
+        feedback: fbText.trim(),
+        rating: fbRating,
+        outcome: fbOutcome,
+      });
+      setApplications((prev) =>
+        prev.map((app) => ({
+          ...app,
+          interviews: app.interviews.map((iv) =>
+            iv.id === updatedInterview.id ? updatedInterview : iv
+          ),
+        }))
+      );
+      setPipelineSuccess('Interview feedback saved to candidate timeline.');
+      setFeedbackModalInterview(null);
+    } catch (err: unknown) {
+      setFbError(err instanceof Error ? err.message : 'Unable to save interview feedback.');
+    } finally {
+      setFbSaving(false);
     }
   };
 
@@ -740,6 +894,15 @@ export default function CentreDashboardPage(): ReactNode {
                             <div className="flex items-center gap-2 flex-wrap shrink-0">
                               <Button
                                 type="button"
+                                variant="teal"
+                                size="sm"
+                                icon={<Users size={14} />}
+                                onClick={() => openVacancyPipeline(vacancy)}
+                              >
+                                Candidates
+                              </Button>
+                              <Button
+                                type="button"
                                 variant="outline"
                                 size="sm"
                                 icon={<Edit3 size={14} />}
@@ -1034,7 +1197,452 @@ export default function CentreDashboardPage(): ReactNode {
                   {resumeDownloading ? 'Downloading...' : 'Download Resume'}
                 </Button>
               </div>
+
+              {vacancies.length > 0 && (
+                <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
+                  <label htmlFor="shortlist-vacancy-select" className="text-xs font-semibold text-slate-700">
+                    Shortlist for a specific vacancy
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <select
+                      id="shortlist-vacancy-select"
+                      value={shortlistVacancyId}
+                      onChange={(e) => setShortlistVacancyId(e.target.value)}
+                      className="flex-1 h-9 rounded-xl border border-slate-200 px-3 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                    >
+                      <option value="">Select vacancy...</option>
+                      {vacancies.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.title}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!shortlistVacancyId}
+                      onClick={handleShortlistTherapistToVacancy}
+                    >
+                      Shortlist for Role
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {pipelineVacancy && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="vacancy-pipeline-title"
+        >
+          <div className="bg-white w-full max-w-2xl h-full overflow-y-auto p-6 shadow-2xl flex flex-col gap-5">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+              <div>
+                <h2 id="vacancy-pipeline-title" className="font-display text-xl font-bold text-slate-900">
+                  {pipelineVacancy.title}
+                </h2>
+                <p className="text-xs text-slate-600 mt-1">
+                  Review applicants, shortlist candidates, schedule interviews, and record feedback.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close candidates pipeline"
+                onClick={() => setPipelineVacancy(null)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
+              <Button
+                type="button"
+                size="sm"
+                variant={pipelineTab === 'all' ? 'teal' : 'outline'}
+                onClick={() => setPipelineTab('all')}
+              >
+                All Applicants ({applications.length})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={pipelineTab === 'shortlisted' ? 'teal' : 'outline'}
+                onClick={() => setPipelineTab('shortlisted')}
+              >
+                Shortlisted &amp; Interviews (
+                {
+                  applications.filter((a) =>
+                    ['shortlisted', 'interview_scheduled', 'selected', 'offer_issued', 'joined'].includes(
+                      a.status
+                    )
+                  ).length
+                }
+                )
+              </Button>
+            </div>
+
+            {pipelineSuccess && <Alert variant="success" title="Updated" description={pipelineSuccess} />}
+            {pipelineError && <Alert variant="error" title="Error" description={pipelineError} />}
+
+            {applicationsLoading ? (
+              <div className="flex items-center gap-2 text-sm text-slate-600 py-6">
+                <RefreshCw className="animate-spin text-accent-teal" size={16} />
+                <span>Loading candidates...</span>
+              </div>
+            ) : (
+              (() => {
+                const visibleApps =
+                  pipelineTab === 'shortlisted'
+                    ? applications.filter((a) =>
+                        ['shortlisted', 'interview_scheduled', 'selected', 'offer_issued', 'joined'].includes(
+                          a.status
+                        )
+                      )
+                    : applications;
+
+                if (visibleApps.length === 0) {
+                  return (
+                    <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-sm text-slate-600">
+                      {pipelineTab === 'shortlisted'
+                        ? 'No shortlisted candidates yet. Shortlist applicants from All Applicants or Search Therapists.'
+                        : 'No applications received for this vacancy yet.'}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="flex flex-col gap-4">
+                    {visibleApps.map((app) => {
+                      const isShortlistedStage = [
+                        'shortlisted',
+                        'interview_scheduled',
+                        'selected',
+                        'offer_issued',
+                        'joined',
+                      ].includes(app.status);
+
+                      return (
+                        <div
+                          key={app.id}
+                          className="border border-slate-200 rounded-xl p-4 flex flex-col gap-3 bg-slate-50/40"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="font-semibold text-slate-900">{app.therapist_name}</h3>
+                                <Badge variant={app.status === 'interview_scheduled' ? 'orange' : 'purple'}>
+                                  {app.status_label}
+                                </Badge>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                                {app.therapist_specialisations && <span>{app.therapist_specialisations}</span>}
+                                {app.therapist_location && <span>{app.therapist_location}</span>}
+                                <span>{app.therapist_experience_years} yrs exp</span>
+                                {app.therapist_qualifications && <span>{app.therapist_qualifications}</span>}
+                              </div>
+                              {app.cover_note && (
+                                <p className="text-xs text-slate-600 mt-1">{app.cover_note}</p>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                              {!isShortlistedStage && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  icon={<Bookmark size={14} />}
+                                  onClick={() => handleShortlistApplicant(app)}
+                                >
+                                  Shortlist
+                                </Button>
+                              )}
+                              {isShortlistedStage && (
+                                <Button
+                                  type="button"
+                                  variant="teal"
+                                  size="sm"
+                                  icon={<Calendar size={14} />}
+                                  onClick={() => openScheduleModal(app)}
+                                >
+                                  Schedule Interview
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+
+                          {app.interviews.length > 0 && (
+                            <div className="border-t border-slate-200 pt-3 flex flex-col gap-2">
+                              <p className="text-xs font-semibold text-slate-700">Interview Timeline</p>
+                              {app.interviews.map((iv) => (
+                                <div
+                                  key={iv.id}
+                                  className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col gap-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2 text-xs text-slate-700">
+                                      <Calendar size={13} className="text-accent-teal" />
+                                      <span className="font-medium">
+                                        {new Date(iv.scheduled_at).toLocaleString()}
+                                      </span>
+                                      <Badge variant="blue">{iv.mode_label}</Badge>
+                                      {iv.outcome !== 'pending' && (
+                                        <Badge
+                                          variant={
+                                            iv.outcome === 'recommended'
+                                              ? 'teal'
+                                              : iv.outcome === 'hold'
+                                                ? 'orange'
+                                                : 'purple'
+                                          }
+                                        >
+                                          {iv.outcome_label}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      icon={<MessageSquare size={13} />}
+                                      onClick={() => openFeedbackModal(iv)}
+                                    >
+                                      {iv.feedback ? 'Edit Feedback' : 'Record Feedback'}
+                                    </Button>
+                                  </div>
+
+                                  {iv.location_or_link && (
+                                    <p className="text-xs text-slate-600">
+                                      Location / Link: {iv.location_or_link}
+                                    </p>
+                                  )}
+                                  {iv.instructions && (
+                                    <p className="text-xs text-slate-600">Notes: {iv.instructions}</p>
+                                  )}
+
+                                  {iv.feedback && (
+                                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 flex flex-col gap-1">
+                                      <div className="flex items-center gap-2 font-semibold text-slate-900">
+                                        <Star size={13} className="text-amber-500" />
+                                        <span>Rating: {iv.rating ?? '-'}/5</span>
+                                        <span>• {iv.outcome_label}</span>
+                                      </div>
+                                      <p>{iv.feedback}</p>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()
+            )}
+          </div>
+        </div>
+      )}
+
+      {scheduleModalApp && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="schedule-interview-title"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-lg p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
+              <div>
+                <h2 id="schedule-interview-title" className="font-display text-lg font-bold text-slate-900">
+                  Schedule Interview
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Candidate: {scheduleModalApp.therapist_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close schedule interview modal"
+                onClick={() => setScheduleModalApp(null)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {schedError && <Alert variant="error" title="Error" description={schedError} />}
+
+            <form onSubmit={handleScheduleInterview} className="flex flex-col gap-4 mt-2">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="interview-datetime" className="text-sm font-semibold text-slate-800">
+                  Date &amp; Time
+                </label>
+                <Input
+                  id="interview-datetime"
+                  type="datetime-local"
+                  value={schedDateTime}
+                  onChange={(e) => setSchedDateTime(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="interview-mode" className="text-sm font-semibold text-slate-800">
+                  Interview Mode
+                </label>
+                <select
+                  id="interview-mode"
+                  value={schedMode}
+                  onChange={(e) => setSchedMode(e.target.value as InterviewMode)}
+                  className="h-10 rounded-xl border border-slate-200 px-3 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                >
+                  <option value="video">Video Call</option>
+                  <option value="in_person">In Person</option>
+                  <option value="phone">Phone Call</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="interview-location" className="text-sm font-semibold text-slate-800">
+                  Meeting Link or Address
+                </label>
+                <Input
+                  id="interview-location"
+                  value={schedLocation}
+                  onChange={(e) => setSchedLocation(e.target.value)}
+                  placeholder="https://meet.google.com/... or Centre address"
+                  required
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="interview-instructions" className="text-sm font-semibold text-slate-800">
+                  Instructions (optional)
+                </label>
+                <textarea
+                  id="interview-instructions"
+                  rows={2}
+                  value={schedInstructions}
+                  onChange={(e) => setSchedInstructions(e.target.value)}
+                  placeholder="Any preparation notes for the candidate..."
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setScheduleModalApp(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="teal" disabled={schedSaving}>
+                  {schedSaving ? 'Scheduling...' : 'Confirm Interview'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {feedbackModalInterview && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="interview-feedback-title"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-lg p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
+              <div>
+                <h2 id="interview-feedback-title" className="font-display text-lg font-bold text-slate-900">
+                  Interview Feedback
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Candidate: {feedbackModalInterview.therapist_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close interview feedback modal"
+                onClick={() => setFeedbackModalInterview(null)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {fbError && <Alert variant="error" title="Error" description={fbError} />}
+
+            <form onSubmit={handleFeedbackSubmit} className="flex flex-col gap-4 mt-2">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-semibold text-slate-800">Rating (1-5)</span>
+                <div className="flex items-center gap-2">
+                  {[1, 2, 3, 4, 5].map((score) => (
+                    <button
+                      key={score}
+                      type="button"
+                      onClick={() => setFbRating(score)}
+                      className={`h-9 w-9 rounded-lg border text-sm font-semibold cursor-pointer ${
+                        fbRating === score
+                          ? 'bg-accent-teal text-white border-accent-teal'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      {score}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="interview-outcome" className="text-sm font-semibold text-slate-800">
+                  Recommendation
+                </label>
+                <select
+                  id="interview-outcome"
+                  value={fbOutcome}
+                  onChange={(e) =>
+                    setFbOutcome(e.target.value as Exclude<InterviewOutcome, 'pending'>)
+                  }
+                  className="h-10 rounded-xl border border-slate-200 px-3 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                >
+                  <option value="recommended">Recommended</option>
+                  <option value="hold">On Hold</option>
+                  <option value="not_recommended">Not Recommended</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="interview-feedback-notes" className="text-sm font-semibold text-slate-800">
+                  Feedback Notes
+                </label>
+                <textarea
+                  id="interview-feedback-notes"
+                  rows={4}
+                  value={fbText}
+                  onChange={(e) => setFbText(e.target.value)}
+                  placeholder="Clinical strengths, communication, suitability for the role..."
+                  required
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setFeedbackModalInterview(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="teal" disabled={fbSaving}>
+                  {fbSaving ? 'Saving...' : 'Save Feedback'}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}

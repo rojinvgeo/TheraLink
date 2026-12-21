@@ -16,7 +16,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
@@ -31,6 +31,8 @@ from .serializers import (
     JobAlertPreferenceSerializer, TherapistPasswordChangeSerializer,
     CentreRegisterSerializer, CentreLoginSerializer, CentreProfileSerializer, CentreAdminSerializer,
     CentreVacancySerializer, CentreTherapistSerializer,
+    InterviewSerializer, CentreVacancyApplicationSerializer,
+    CentreScheduleInterviewSerializer, CentreInterviewFeedbackSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -1486,6 +1488,169 @@ class CentreTherapistResumeDownloadView(APIView):
             as_attachment=True,
             filename=os.path.basename(therapist.resume.name),
         )
+
+
+def notify_interview_scheduled(interview):
+    """Hook for Epic 14 notification triggers when an interview is scheduled."""
+    recipient = getattr(interview.therapist.user, 'email', None)
+    if not recipient:
+        return False
+    from django.core.mail import send_mail
+
+    centre_name = interview.vacancy.centre.centre_name if interview.vacancy.centre else 'TheraLink Centre'
+    subject = f"Interview Scheduled: {interview.vacancy.title} at {centre_name}"
+    message = (
+        f"Hello {interview.therapist.user.get_full_name() or 'Therapist'},\n\n"
+        f"Your interview for {interview.vacancy.title} at {centre_name} has been scheduled.\n"
+        f"Date & Time: {interview.scheduled_at.strftime('%Y-%m-%d %H:%M %Z')}\n"
+        f"Mode: {interview.get_mode_display()}\n"
+        f"Location / Link: {interview.location_or_link or 'To be shared'}\n"
+    )
+    if interview.instructions:
+        message += f"Instructions: {interview.instructions}\n"
+    try:
+        send_mail(subject, message, 'noreply@theralink.local', [recipient], fail_silently=True)
+    except Exception:
+        return False
+    return True
+
+
+class CentreVacancyApplicationsView(generics.ListAPIView):
+    serializer_class = CentreVacancyApplicationSerializer
+    permission_classes = [IsVerifiedCentre]
+
+    def get_queryset(self):
+        from django.shortcuts import get_object_or_404
+        centre = self.request.user.centre_profile
+        vacancy = get_object_or_404(Vacancy, pk=self.kwargs['vacancy_id'], centre=centre)
+        qs = (
+            JobApplication.objects.filter(vacancy=vacancy)
+            .select_related('therapist', 'therapist__user', 'vacancy')
+            .prefetch_related('interviews')
+            .order_by('-updated_at', '-created_at')
+        )
+        tab = (self.request.query_params.get('tab') or '').strip().lower()
+        if tab == 'shortlisted':
+            qs = qs.filter(status__in=['shortlisted', 'interview_scheduled', 'selected', 'offer_issued', 'joined'])
+        return qs
+
+
+class CentreVacancyShortlistCandidateView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def post(self, request, vacancy_id, *args, **kwargs):
+        from django.shortcuts import get_object_or_404
+        centre = request.user.centre_profile
+        vacancy = get_object_or_404(Vacancy, pk=vacancy_id, centre=centre)
+        therapist_id = request.data.get('therapist_id')
+        application_id = request.data.get('application_id')
+
+        if application_id:
+            application = get_object_or_404(JobApplication, pk=application_id, vacancy=vacancy)
+        elif therapist_id:
+            therapist = get_object_or_404(TherapistProfile, pk=therapist_id, is_verified=True)
+            application, _ = JobApplication.objects.get_or_create(
+                therapist=therapist,
+                vacancy=vacancy,
+                defaults={'status': 'shortlisted'},
+            )
+            CentreShortlist.objects.get_or_create(centre=centre, therapist=therapist)
+        else:
+            return Response(
+                {'detail': 'therapist_id or application_id is required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if application.status == 'submitted':
+            application.status = 'shortlisted'
+            application.save(update_fields=['status', 'updated_at'])
+        elif application.status not in ('shortlisted', 'interview_scheduled', 'selected', 'offer_issued', 'joined'):
+            application.status = 'shortlisted'
+            application.save(update_fields=['status', 'updated_at'])
+
+        serializer = CentreVacancyApplicationSerializer(application)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class CentreApplicationShortlistView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def post(self, request, application_id, *args, **kwargs):
+        from django.shortcuts import get_object_or_404
+        centre = request.user.centre_profile
+        application = get_object_or_404(JobApplication, pk=application_id, vacancy__centre=centre)
+        application.status = 'shortlisted'
+        application.save(update_fields=['status', 'updated_at'])
+        CentreShortlist.objects.get_or_create(centre=centre, therapist=application.therapist)
+        return Response(CentreVacancyApplicationSerializer(application).data, status=status.HTTP_200_OK)
+
+
+class CentreScheduleInterviewView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def post(self, request, application_id, *args, **kwargs):
+        from django.shortcuts import get_object_or_404
+        centre = request.user.centre_profile
+        application = get_object_or_404(JobApplication, pk=application_id, vacancy__centre=centre)
+        serializer = CentreScheduleInterviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        interview = Interview.objects.create(
+            application=application,
+            vacancy=application.vacancy,
+            therapist=application.therapist,
+            scheduled_at=data['scheduled_at'],
+            mode=data['mode'],
+            location_or_link=data.get('location_or_link', ''),
+            instructions=data.get('instructions', ''),
+        )
+
+        application.status = 'interview_scheduled'
+        application.interview_scheduled_at = data['scheduled_at']
+        application.interview_mode = data['mode']
+        application.interview_location = data.get('location_or_link', '')
+        application.interview_instructions = data.get('instructions', '')
+        application.save(
+            update_fields=[
+                'status',
+                'interview_scheduled_at',
+                'interview_mode',
+                'interview_location',
+                'interview_instructions',
+                'updated_at',
+            ]
+        )
+
+        notify_interview_scheduled(interview)
+
+        return Response(
+            {
+                'interview': InterviewSerializer(interview).data,
+                'application': CentreVacancyApplicationSerializer(application).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CentreInterviewFeedbackView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def patch(self, request, pk, *args, **kwargs):
+        from django.shortcuts import get_object_or_404
+        centre = request.user.centre_profile
+        interview = get_object_or_404(Interview, pk=pk, vacancy__centre=centre)
+        serializer = CentreInterviewFeedbackSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        interview.feedback = data['feedback']
+        interview.rating = data.get('rating')
+        interview.outcome = data['outcome']
+        interview.feedback_submitted_at = timezone.now()
+        interview.save(update_fields=['feedback', 'rating', 'outcome', 'feedback_submitted_at', 'updated_at'])
+
+        return Response(InterviewSerializer(interview).data, status=status.HTTP_200_OK)
 
 
 

@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -423,6 +423,107 @@ class SavedJobSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'vacancy_detail', 'created_at']
 
 
+class InterviewSerializer(serializers.ModelSerializer):
+    mode_label = serializers.SerializerMethodField()
+    outcome_label = serializers.SerializerMethodField()
+    therapist_name = serializers.SerializerMethodField()
+    vacancy_title = serializers.CharField(source='vacancy.title', read_only=True)
+
+    class Meta:
+        model = Interview
+        fields = [
+            'id',
+            'application',
+            'vacancy',
+            'vacancy_title',
+            'therapist',
+            'therapist_name',
+            'scheduled_at',
+            'mode',
+            'mode_label',
+            'location_or_link',
+            'instructions',
+            'feedback',
+            'rating',
+            'outcome',
+            'outcome_label',
+            'feedback_submitted_at',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at', 'feedback_submitted_at']
+
+    def get_mode_label(self, obj):
+        return obj.get_mode_display()
+
+    def get_outcome_label(self, obj):
+        return obj.get_outcome_display()
+
+    def get_therapist_name(self, obj):
+        return obj.therapist.user.get_full_name().strip() or obj.therapist.user.email
+
+
+class CentreVacancyApplicationSerializer(serializers.ModelSerializer):
+    vacancy_title = serializers.CharField(source='vacancy.title', read_only=True)
+    therapist_name = serializers.SerializerMethodField()
+    therapist_specialisations = serializers.CharField(source='therapist.specialisations', read_only=True)
+    therapist_location = serializers.CharField(source='therapist.location', read_only=True)
+    therapist_experience_years = serializers.IntegerField(source='therapist.experience_years', read_only=True)
+    therapist_qualifications = serializers.CharField(source='therapist.qualifications', read_only=True)
+    status_label = serializers.SerializerMethodField()
+    interview_mode_label = serializers.SerializerMethodField()
+    interviews = InterviewSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = JobApplication
+        fields = [
+            'id',
+            'vacancy',
+            'vacancy_title',
+            'therapist',
+            'therapist_name',
+            'therapist_specialisations',
+            'therapist_location',
+            'therapist_experience_years',
+            'therapist_qualifications',
+            'cover_note',
+            'status',
+            'status_label',
+            'interview_scheduled_at',
+            'interview_mode',
+            'interview_mode_label',
+            'interview_location',
+            'interview_instructions',
+            'interviews',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_therapist_name(self, obj):
+        return obj.therapist.user.get_full_name().strip() or 'Verified Therapist'
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+    def get_interview_mode_label(self, obj):
+        return obj.get_interview_mode_display() if obj.interview_mode else None
+
+
+class CentreScheduleInterviewSerializer(serializers.Serializer):
+    scheduled_at = serializers.DateTimeField()
+    mode = serializers.ChoiceField(choices=JobApplication.INTERVIEW_MODE_CHOICES)
+    location_or_link = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
+    instructions = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class CentreInterviewFeedbackSerializer(serializers.Serializer):
+    feedback = serializers.CharField(allow_blank=False)
+    rating = serializers.IntegerField(min_value=1, max_value=5, required=False, allow_null=True)
+    outcome = serializers.ChoiceField(
+        choices=[choice for choice in Interview.OUTCOME_CHOICES if choice[0] != 'pending']
+    )
+
+
 class JobApplicationSerializer(serializers.ModelSerializer):
     vacancy_detail = VacancySerializer(source='vacancy', read_only=True)
     resume_url = serializers.SerializerMethodField()
@@ -434,6 +535,7 @@ class JobApplicationSerializer(serializers.ModelSerializer):
     interview_mode_label = serializers.SerializerMethodField()
     offer_status_label = serializers.SerializerMethodField()
     joining_status_label = serializers.SerializerMethodField()
+    interviews = InterviewSerializer(many=True, read_only=True)
 
     class Meta:
         model = JobApplication
@@ -444,6 +546,7 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             'status', 'status_label',
             'interview_scheduled_at', 'interview_mode', 'interview_mode_label',
             'interview_location', 'interview_instructions',
+            'interviews',
             'offer_status', 'offer_status_label',
             'joining_status', 'joining_status_label', 'joining_date',
             'created_at', 'updated_at',

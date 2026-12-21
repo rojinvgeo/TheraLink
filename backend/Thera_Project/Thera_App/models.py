@@ -550,6 +550,55 @@ class CentreShortlist(models.Model):
         return f"{self.centre.centre_name} -> {self.therapist}"
 
 
+class Interview(models.Model):
+    OUTCOME_CHOICES = [
+        ('pending', 'Pending Feedback'),
+        ('recommended', 'Recommended'),
+        ('hold', 'On Hold'),
+        ('not_recommended', 'Not Recommended'),
+    ]
+
+    application = models.ForeignKey(
+        JobApplication,
+        on_delete=models.CASCADE,
+        related_name='interviews',
+    )
+    vacancy = models.ForeignKey(
+        Vacancy,
+        on_delete=models.CASCADE,
+        related_name='interviews',
+    )
+    therapist = models.ForeignKey(
+        TherapistProfile,
+        on_delete=models.CASCADE,
+        related_name='interviews',
+    )
+    scheduled_at = models.DateTimeField()
+    mode = models.CharField(
+        max_length=20,
+        choices=JobApplication.INTERVIEW_MODE_CHOICES,
+        default='video',
+    )
+    location_or_link = models.CharField(max_length=500, blank=True, default='')
+    instructions = models.TextField(blank=True, default='')
+    feedback = models.TextField(blank=True, default='')
+    rating = models.PositiveSmallIntegerField(blank=True, null=True)
+    outcome = models.CharField(
+        max_length=30,
+        choices=OUTCOME_CHOICES,
+        default='pending',
+    )
+    feedback_submitted_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-scheduled_at', '-created_at']
+
+    def __str__(self):
+        return f"Interview: {self.therapist} for {self.vacancy.title} ({self.scheduled_at})"
+
+
 
 
 

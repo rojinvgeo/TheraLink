@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile, Interview
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -1975,6 +1975,165 @@ class CentrePortalStory103Tests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.other_centre_token)
         other_denied = self.client.get(locked_url)
         self.assertEqual(other_denied.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class CentrePortalStory104Tests(APITestCase):
+    def setUp(self):
+        self.centre_user = User.objects.create_user(
+            username='centre104@example.com', email='centre104@example.com', password='Password@123'
+        )
+        self.centre = CentreProfile.objects.create(
+            user=self.centre_user,
+            centre_name='Bloom CDC 104',
+            phone_number='+91 9876543210',
+            location='Bengaluru',
+            verification_status='verified',
+            is_verified=True,
+        )
+        self.centre_token = Token.objects.create(user=self.centre_user).key
+
+        self.other_user = User.objects.create_user(
+            username='other104@example.com', email='other104@example.com', password='Password@123'
+        )
+        self.other_centre = CentreProfile.objects.create(
+            user=self.other_user,
+            centre_name='Other CDC 104',
+            phone_number='+91 9876500000',
+            location='Mumbai',
+            verification_status='verified',
+            is_verified=True,
+        )
+        self.other_token = Token.objects.create(user=self.other_user).key
+
+        self.vacancy = Vacancy.objects.create(
+            centre=self.centre,
+            title='Pediatric Speech Therapist',
+            slug='pediatric-speech-104',
+            status='active',
+            summary='Pediatric speech therapy role.',
+        )
+
+        self.applicant_user = User.objects.create_user(
+            username='applicant104@example.com',
+            email='applicant104@example.com',
+            password='Password@123',
+            first_name='Asha',
+            last_name='Menon',
+        )
+        self.applicant = TherapistProfile.objects.create(
+            user=self.applicant_user,
+            phone_number='+91 9911223344',
+            location='Bengaluru',
+            specialisations='Speech Therapy',
+            qualifications='MASLP',
+            experience_years=4,
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.application = JobApplication.objects.create(
+            therapist=self.applicant,
+            vacancy=self.vacancy,
+            cover_note='Experienced in pediatric speech therapy.',
+        )
+
+        self.searched_user = User.objects.create_user(
+            username='searched104@example.com',
+            email='searched104@example.com',
+            password='Password@123',
+            first_name='Rohan',
+            last_name='Das',
+        )
+        self.searched_therapist = TherapistProfile.objects.create(
+            user=self.searched_user,
+            phone_number='+91 9922334455',
+            location='Bengaluru',
+            specialisations='Occupational Therapy',
+            qualifications='MOT',
+            experience_years=5,
+            is_verified=True,
+            verification_status='verified',
+        )
+
+    def test_shortlist_schedule_interview_and_feedback_flow(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.centre_token)
+
+        # 1. List all applicants for vacancy
+        apps_url = reverse('centre-vacancy-applications', kwargs={'vacancy_id': self.vacancy.id})
+        list_resp = self.client.get(apps_url)
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_resp.data), 1)
+        self.assertEqual(list_resp.data[0]['status'], 'submitted')
+
+        # 2. Shortlist applicant
+        shortlist_app_url = reverse('centre-application-shortlist', kwargs={'application_id': self.application.id})
+        shortlist_resp = self.client.post(shortlist_app_url)
+        self.assertEqual(shortlist_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(shortlist_resp.data['status'], 'shortlisted')
+
+        # 3. Shortlist searched therapist directly to this vacancy
+        shortlist_therapist_url = reverse('centre-vacancy-shortlist-therapist', kwargs={'vacancy_id': self.vacancy.id})
+        therapist_shortlist_resp = self.client.post(
+            shortlist_therapist_url, {'therapist_id': self.searched_therapist.id}, format='json'
+        )
+        self.assertEqual(therapist_shortlist_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(therapist_shortlist_resp.data['status'], 'shortlisted')
+
+        # Shortlisted tab returns both
+        shortlisted_tab = self.client.get(apps_url, {'tab': 'shortlisted'})
+        self.assertEqual(shortlisted_tab.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(shortlisted_tab.data), 2)
+
+        # 4. Schedule interview for applicant + verify email notification
+        schedule_url = reverse('centre-schedule-interview', kwargs={'application_id': self.application.id})
+        with patch('django.core.mail.send_mail') as mock_send_mail:
+            sched_resp = self.client.post(
+                schedule_url,
+                {
+                    'scheduled_at': '2026-12-28T10:30:00Z',
+                    'mode': 'video',
+                    'location_or_link': 'https://meet.google.com/abc-defg-hij',
+                    'instructions': 'Please keep your RCI certificate handy.',
+                },
+                format='json',
+            )
+        self.assertEqual(sched_resp.status_code, status.HTTP_201_CREATED)
+        mock_send_mail.assert_called_once()
+        interview_id = sched_resp.data['interview']['id']
+        self.assertEqual(sched_resp.data['application']['status'], 'interview_scheduled')
+        self.assertEqual(sched_resp.data['application']['interview_mode'], 'video')
+
+        # 5. Submit interview feedback
+        feedback_url = reverse('centre-interview-feedback', kwargs={'pk': interview_id})
+        fb_resp = self.client.patch(
+            feedback_url,
+            {
+                'feedback': 'Strong clinical rapport and clear communication.',
+                'rating': 5,
+                'outcome': 'recommended',
+            },
+            format='json',
+        )
+        self.assertEqual(fb_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(fb_resp.data['rating'], 5)
+        self.assertEqual(fb_resp.data['outcome'], 'recommended')
+        self.assertIsNotNone(fb_resp.data['feedback_submitted_at'])
+
+        # Confirm feedback is visible on the application timeline
+        updated_list = self.client.get(apps_url, {'tab': 'shortlisted'})
+        app_row = next(item for item in updated_list.data if item['id'] == str(self.application.id))
+        self.assertEqual(len(app_row['interviews']), 1)
+        self.assertEqual(app_row['interviews'][0]['outcome'], 'recommended')
+
+        # 6. Cross-centre isolation check
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.other_token)
+        self.assertEqual(self.client.get(apps_url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.post(shortlist_app_url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(
+            self.client.patch(
+                feedback_url, {'feedback': 'No access', 'outcome': 'hold'}, format='json'
+            ).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
 
 
 

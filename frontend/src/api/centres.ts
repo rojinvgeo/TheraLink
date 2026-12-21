@@ -294,3 +294,115 @@ export async function downloadCentreTherapistResume(
   link.remove();
   URL.revokeObjectURL(blobUrl);
 }
+
+export type InterviewMode = 'video' | 'in_person' | 'phone';
+export type InterviewOutcome = 'pending' | 'recommended' | 'hold' | 'not_recommended';
+
+export interface CentreInterviewItem {
+  id: number;
+  application: string;
+  vacancy: string;
+  vacancy_title: string;
+  therapist: number;
+  therapist_name: string;
+  scheduled_at: string;
+  mode: InterviewMode;
+  mode_label: string;
+  location_or_link: string;
+  instructions: string;
+  feedback: string;
+  rating: number | null;
+  outcome: InterviewOutcome;
+  outcome_label: string;
+  feedback_submitted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CentreVacancyApplicationItem {
+  id: string;
+  vacancy: string;
+  vacancy_title: string;
+  therapist: number;
+  therapist_name: string;
+  therapist_specialisations: string | null;
+  therapist_location: string | null;
+  therapist_experience_years: number;
+  therapist_qualifications: string | null;
+  cover_note: string | null;
+  status: string;
+  status_label: string;
+  interview_scheduled_at: string | null;
+  interview_mode: InterviewMode | '';
+  interview_mode_label: string | null;
+  interview_location: string;
+  interview_instructions: string;
+  interviews: CentreInterviewItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getCentreVacancyApplications(
+  vacancyId: string,
+  tab?: 'all' | 'shortlisted'
+): Promise<CentreVacancyApplicationItem[]> {
+  const qs = tab === 'shortlisted' ? '?tab=shortlisted' : '';
+  return apiRequest<CentreVacancyApplicationItem[]>(
+    `/centre/vacancies/${vacancyId}/applications/${qs}`,
+    { method: 'GET' }
+  );
+}
+
+export async function shortlistCentreApplication(
+  applicationId: string
+): Promise<CentreVacancyApplicationItem> {
+  return apiRequest<CentreVacancyApplicationItem>(
+    `/centre/applications/${applicationId}/shortlist/`,
+    { method: 'POST' }
+  );
+}
+
+export async function shortlistTherapistForVacancy(
+  vacancyId: string,
+  therapistId: number
+): Promise<CentreVacancyApplicationItem> {
+  return apiRequest<CentreVacancyApplicationItem>(
+    `/centre/vacancies/${vacancyId}/shortlist-therapist/`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ therapist_id: therapistId }),
+    }
+  );
+}
+
+export async function scheduleCentreInterview(
+  applicationId: string,
+  input: {
+    scheduled_at: string;
+    mode: InterviewMode;
+    location_or_link?: string;
+    instructions?: string;
+  }
+): Promise<{ interview: CentreInterviewItem; application: CentreVacancyApplicationItem }> {
+  return apiRequest<{ interview: CentreInterviewItem; application: CentreVacancyApplicationItem }>(
+    `/centre/applications/${applicationId}/interviews/`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export async function submitCentreInterviewFeedback(
+  interviewId: number,
+  input: {
+    feedback: string;
+    rating?: number | null;
+    outcome: Exclude<InterviewOutcome, 'pending'>;
+  }
+): Promise<CentreInterviewItem> {
+  return apiRequest<CentreInterviewItem>(`/centre/interviews/${interviewId}/feedback/`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}

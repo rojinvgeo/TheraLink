@@ -53,6 +53,11 @@ from .views import (
     CentreTherapistDetailView,
     CentreTherapistShortlistToggleView,
     CentreTherapistResumeDownloadView,
+    CentreVacancyApplicationsView,
+    CentreVacancyShortlistCandidateView,
+    CentreApplicationShortlistView,
+    CentreScheduleInterviewView,
+    CentreInterviewFeedbackView,
 )
 
 router = DefaultRouter()
@@ -108,6 +113,11 @@ urlpatterns = [
     path('centre/therapists/<int:pk>/', CentreTherapistDetailView.as_view(), name='centre-therapist-detail'),
     path('centre/therapists/<int:pk>/shortlist/', CentreTherapistShortlistToggleView.as_view(), name='centre-therapist-shortlist'),
     path('centre/therapists/<int:pk>/resume/', CentreTherapistResumeDownloadView.as_view(), name='centre-therapist-resume'),
+    path('centre/vacancies/<uuid:vacancy_id>/applications/', CentreVacancyApplicationsView.as_view(), name='centre-vacancy-applications'),
+    path('centre/vacancies/<uuid:vacancy_id>/shortlist-therapist/', CentreVacancyShortlistCandidateView.as_view(), name='centre-vacancy-shortlist-therapist'),
+    path('centre/applications/<uuid:application_id>/shortlist/', CentreApplicationShortlistView.as_view(), name='centre-application-shortlist'),
+    path('centre/applications/<uuid:application_id>/interviews/', CentreScheduleInterviewView.as_view(), name='centre-schedule-interview'),
+    path('centre/interviews/<int:pk>/feedback/', CentreInterviewFeedbackView.as_view(), name='centre-interview-feedback'),
     path('admin/centres/', AdminCentreListView.as_view(), name='admin-centre-list'),
     path('admin/centres/<int:pk>/', AdminCentreVerifyView.as_view(), name='admin-centre-verify'),
     path('', include(router.urls)),
