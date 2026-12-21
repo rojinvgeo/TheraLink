@@ -102,4 +102,92 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await expect(page.getByRole('heading', { name: 'TheraLink Admin' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Access Staff Console/i })).toBeVisible();
   });
+
+  test('checks Story 12.3 Recruitment CRM Pipeline UI on live deployment', async ({ page }) => {
+    const liveAdminUser = process.env.LIVE_ADMIN_USERNAME;
+    const liveAdminPass = process.env.LIVE_ADMIN_PASSWORD;
+
+    if (liveAdminUser && liveAdminPass) {
+      await page.goto(`${LIVE_URL}/admin/login`, { waitUntil: 'domcontentloaded' });
+      await page.fill('input#username', liveAdminUser);
+      await page.fill('input#password', liveAdminPass);
+      await page.click('button:has-text("Access Staff Console")');
+      await expect(page).toHaveURL(/\/admin\/dashboard/, { timeout: 15000 });
+    } else {
+      await page.route('**/api/v1/admin/**', async (route) => {
+        const url = route.request().url();
+        if (url.includes('/admin/me/')) {
+          return route.fulfill({ json: { id: 1, username: 'admin', email: 'admin@theralink.in', name: 'Admin', is_staff: true, is_superuser: true } });
+        }
+        if (url.includes('/admin/crm/pipeline/')) {
+          return route.fulfill({
+            json: {
+              vacancies: [
+                {
+                  id: 'vac-1',
+                  title: 'Pediatric SLP',
+                  centre_name: 'Bloom CDC',
+                  location: 'Kochi',
+                  status: 'active',
+                  approval_status: 'approved',
+                  application_count: 1,
+                  stage_counts: { submitted: 1 },
+                },
+              ],
+              applications: [
+                {
+                  id: 'app-1',
+                  vacancy: 'vac-1',
+                  vacancy_title: 'Pediatric SLP',
+                  centre_name: 'Bloom CDC',
+                  therapist: 1,
+                  therapist_name: 'Neha Verma',
+                  therapist_email: 'neha@example.com',
+                  therapist_phone: '+91 9800000000',
+                  therapist_qualifications: 'MASLP',
+                  status: 'submitted',
+                  cover_note: '',
+                  interview_scheduled_at: null,
+                  interview_mode: '',
+                  interview_location: '',
+                  interview_instructions: '',
+                  latest_interview: null,
+                  offer_status: 'not_issued',
+                  offer_role: '',
+                  offer_compensation: '',
+                  offer_notes: '',
+                  joining_status: 'not_confirmed',
+                  joining_date: null,
+                  created_at: '2026-12-21T00:00:00Z',
+                  updated_at: '2026-12-21T00:00:00Z',
+                },
+              ],
+            },
+          });
+        }
+        return route.fulfill({ json: [] });
+      });
+
+      await page.goto(`${LIVE_URL}/admin/login`, { waitUntil: 'domcontentloaded' });
+      await page.evaluate(() => {
+        localStorage.setItem('theralink_admin_token', 'live-smoke-token');
+      });
+      await page.goto(`${LIVE_URL}/admin/dashboard`, { waitUntil: 'domcontentloaded' });
+    }
+
+    await page.click('button:has-text("Recruitment CRM")');
+    await expect(page.locator('h2:has-text("Recruitment CRM Pipeline")')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('text=New / Applied')).toBeVisible();
+
+    await page.click('button:has-text("Vacancy Pipeline")');
+    await expect(page.locator('th:has-text("Stage Breakdown")')).toBeVisible();
+
+    await page.click('button:has-text("Application Pipeline")');
+    const manageBtn = page.locator('button:has-text("Manage Stage")').first();
+    if (await manageBtn.isVisible()) {
+      await manageBtn.click();
+      await expect(page.locator('h3:has-text("CRM Update:")')).toBeVisible();
+      await page.click('button:has-text("Cancel")');
+    }
+  });
 });
