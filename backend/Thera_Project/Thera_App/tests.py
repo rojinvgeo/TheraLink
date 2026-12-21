@@ -2689,6 +2689,68 @@ class PartnerReferralStory113Tests(APITestCase):
         self.assertEqual(len(b_resp.data), 0)
 
 
+class PartnerReferralStory114Tests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='earn114@thera.in', email='earn114@thera.in', password='password123'
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.user, phone_number='9800000115', company_name='Earn Partner'
+        )
+        PartnerSubscription.objects.create(partner=self.partner, is_active=True)
+        self.token = Token.objects.get_or_create(user=self.user)[0].key
+
+        self.referral = TherapistReferral.objects.create(
+            partner=self.partner,
+            candidate_name='Placed Therapist',
+            candidate_email='placed114@thera.in',
+            candidate_phone='9922334455',
+            consent_confirmed=True,
+        )
+
+    def test_commission_created_on_placement_and_overwithdrawal_blocked(self):
+        self.referral.status = 'placed'
+        self.referral.save()
+
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.token)
+        earnings_resp = self.client.get(reverse('partner-earnings'))
+        self.assertEqual(earnings_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(earnings_resp.data['summary']['total_earned'], '2500.00')
+        self.assertEqual(earnings_resp.data['summary']['eligible_balance'], '2500.00')
+        self.assertEqual(len(earnings_resp.data['commissions']), 1)
+
+        payouts_url = reverse('partner-payouts')
+        # Below minimum threshold blocked
+        low_resp = self.client.post(
+            payouts_url,
+            {'amount': '500.00', 'payout_method': 'upi', 'payout_details': 'earn@upi'},
+            format='json',
+        )
+        self.assertEqual(low_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Over-withdrawal blocked
+        over_resp = self.client.post(
+            payouts_url,
+            {'amount': '3000.00', 'payout_method': 'upi', 'payout_details': 'earn@upi'},
+            format='json',
+        )
+        self.assertEqual(over_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid payout succeeds and reduces remaining eligible balance
+        ok_resp = self.client.post(
+            payouts_url,
+            {'amount': '1500.00', 'payout_method': 'upi', 'payout_details': 'earn@upi'},
+            format='json',
+        )
+        self.assertEqual(ok_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(ok_resp.data['status'], 'requested')
+
+        after_resp = self.client.get(reverse('partner-earnings'))
+        self.assertEqual(after_resp.data['summary']['eligible_balance'], '1000.00')
+        self.assertEqual(len(after_resp.data['payouts']), 1)
+
+
+
 
 
 

@@ -17,7 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
@@ -41,6 +41,9 @@ from .serializers import (
     RecruitmentRequestSerializer, AdminRecruitmentRequestUpdateSerializer,
     TherapistReferralSerializer,
     AdminTherapistReferralUpdateSerializer,
+    ReferralCommissionSerializer,
+    PayoutRequestSerializer,
+    compute_partner_earnings_summary,
 )
 
 # 1. Public Inquiries Create View
@@ -2327,6 +2330,27 @@ class AdminTherapistReferralDetailView(generics.RetrieveUpdateAPIView):
         if self.request.method in ('PATCH', 'PUT'):
             return AdminTherapistReferralUpdateSerializer
         return TherapistReferralSerializer
+
+
+class PartnerEarningsOverviewView(APIView):
+    permission_classes = [IsSubscribedPartner]
+
+    def get(self, request, *args, **kwargs):
+        partner = request.user.partner_profile
+        summary = compute_partner_earnings_summary(partner)
+        commissions = partner.commissions.select_related('referral', 'referral__vacancy').order_by('-created_at')
+        payouts = partner.payout_requests.order_by('-created_at')
+        return Response({
+            'summary': summary,
+            'commissions': ReferralCommissionSerializer(commissions, many=True).data,
+            'payouts': PayoutRequestSerializer(payouts, many=True).data,
+        }, status=status.HTTP_200_OK)
+
+
+class PartnerPayoutRequestCreateView(generics.CreateAPIView):
+    permission_classes = [IsSubscribedPartner]
+    serializer_class = PayoutRequestSerializer
+
 
 
 

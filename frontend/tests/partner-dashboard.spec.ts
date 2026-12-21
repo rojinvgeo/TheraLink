@@ -102,6 +102,14 @@ test.describe('Recruitment Partner Dashboard MVP Actions', () => {
     await expect(page.locator('text=No referred candidates match your current filter.')).toBeVisible();
     await page.selectOption('select[aria-label="Filter by referral stage"]', '');
 
+    // Story 11.4: Earnings & Payouts Dashboard
+    await page.click('aside button:has-text("Earnings & Payouts")');
+    await expect(page.locator('h2:has-text("Earnings & Payouts")')).toBeVisible();
+    await expect(page.locator('text=Total Earned')).toBeVisible();
+    await expect(page.locator('text=Eligible for Payout')).toBeVisible();
+    await expect(page.locator('h3:has-text("Commission Ledger")')).toBeVisible();
+    await expect(page.locator('h3:has-text("Payout Transaction History")')).toBeVisible();
+
     await page.click('aside button:has-text("Overview")');
 
     // 3. Tab to Browse Candidates

@@ -24,7 +24,8 @@ import {
   UserPlus,
   Share2,
   ClipboardList,
-  RefreshCw
+  RefreshCw,
+  Wallet
 } from 'lucide-react';
 import { Card, Button, Input, Alert } from '../components/ui';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -37,7 +38,9 @@ import {
   updatePartnerProfile,
   getPartnerVacancies,
   getPartnerReferrals,
-  createPartnerReferral
+  createPartnerReferral,
+  getPartnerEarnings,
+  createPartnerPayoutRequest
 } from '../api/partners';
 import type {
   Candidate,
@@ -45,12 +48,13 @@ import type {
   PartnerProfileData,
   PartnerDashboardOverview,
   PartnerShareVacancy,
-  TherapistReferralItem
+  TherapistReferralItem,
+  PartnerEarningsResponse
 } from '../api/partners';
 
 export default function PartnerDashboardPage(): ReactNode {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'referrals' | 'tracker' | 'vacancies' | 'guidelines' | 'subscription' | 'profile'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'referrals' | 'tracker' | 'vacancies' | 'earnings' | 'guidelines' | 'subscription' | 'profile'>('overview');
   const [referralSearch, setReferralSearch] = useState('');
   const [referralStageFilter, setReferralStageFilter] = useState('');
   const [isRefreshingReferrals, setIsRefreshingReferrals] = useState(false);
@@ -67,6 +71,16 @@ export default function PartnerDashboardPage(): ReactNode {
   const [profile, setProfile] = useState<PartnerProfileData | null>(null);
   const [vacancies, setVacancies] = useState<PartnerShareVacancy[]>([]);
   const [referrals, setReferrals] = useState<TherapistReferralItem[]>([]);
+  const [earnings, setEarnings] = useState<PartnerEarningsResponse | null>(null);
+
+  // Payout Request form state
+  const [showPayoutModal, setShowPayoutModal] = useState(false);
+  const [payoutAmount, setPayoutAmount] = useState('');
+  const [payoutMethod, setPayoutMethod] = useState<'upi' | 'bank_transfer'>('upi');
+  const [payoutDetails, setPayoutDetails] = useState('');
+  const [payoutError, setPayoutError] = useState<string | null>(null);
+  const [payoutSuccess, setPayoutSuccess] = useState<string | null>(null);
+  const [isSubmittingPayout, setIsSubmittingPayout] = useState(false);
 
   // Refer a Therapist form state
   const [refName, setRefName] = useState('');
@@ -104,13 +118,14 @@ export default function PartnerDashboardPage(): ReactNode {
     setLoading(true);
     setError(null);
     try {
-      const [overviewData, candidatesData, requestsData, profileData, vacanciesData, referralsData] = await Promise.all([
+      const [overviewData, candidatesData, requestsData, profileData, vacanciesData, referralsData, earningsData] = await Promise.all([
         getPartnerDashboardOverview(),
         getCandidates(),
         getCandidateRequests(),
         getPartnerProfile(),
         getPartnerVacancies().catch(() => []),
-        getPartnerReferrals().catch(() => [])
+        getPartnerReferrals().catch(() => []),
+        getPartnerEarnings().catch(() => null)
       ]);
       setOverview(overviewData);
       setCandidates(candidatesData);
@@ -118,6 +133,7 @@ export default function PartnerDashboardPage(): ReactNode {
       setProfile(profileData);
       setVacancies(vacanciesData);
       setReferrals(referralsData);
+      setEarnings(earningsData);
     } catch (err: any) {
       setError(err?.detail || err?.message || 'Failed to load dashboard data. Are you logged in?');
     } finally {
@@ -245,6 +261,39 @@ export default function PartnerDashboardPage(): ReactNode {
     );
     return matchesStage && matchesSearch;
   });
+
+  const handlePayoutSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPayoutError(null);
+    setPayoutSuccess(null);
+    const amt = parseFloat(payoutAmount);
+    if (isNaN(amt) || amt <= 0) {
+      setPayoutError('Please enter a valid payout amount.');
+      return;
+    }
+    if (!payoutDetails.trim()) {
+      setPayoutError('Please enter your UPI ID or bank account details.');
+      return;
+    }
+    setIsSubmittingPayout(true);
+    try {
+      await createPartnerPayoutRequest({
+        amount: amt,
+        payout_method: payoutMethod,
+        payout_details: payoutDetails.trim(),
+      });
+      const updated = await getPartnerEarnings();
+      setEarnings(updated);
+      setPayoutSuccess('Payout request submitted successfully.');
+      setPayoutAmount('');
+      setPayoutDetails('');
+      setShowPayoutModal(false);
+    } catch (err: any) {
+      setPayoutError(err?.amount?.[0] || err?.payout_details?.[0] || err?.detail || 'Failed to submit payout request.');
+    } finally {
+      setIsSubmittingPayout(false);
+    }
+  };
 
   // Log out
   const handleLogout = () => {
@@ -448,6 +497,19 @@ export default function PartnerDashboardPage(): ReactNode {
           >
             <Share2 size={18} />
             Share Vacancies
+          </button>
+
+          <button
+            onClick={() => setActiveTab('earnings')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+              activeTab === 'earnings'
+                ? 'bg-teal-50 text-accent-teal'
+                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+            style={{ color: activeTab === 'earnings' ? 'var(--color-accent-teal, #0d9488)' : '', backgroundColor: activeTab === 'earnings' ? 'rgba(13, 148, 136, 0.08)' : '' }}
+          >
+            <Wallet size={18} />
+            Earnings & Payouts
           </button>
 
           <button
@@ -1445,6 +1507,164 @@ export default function PartnerDashboardPage(): ReactNode {
                   ))}
                 </div>
               )}
+            </motion.div>
+          )}
+
+          {/* TAB: EARNINGS & PAYOUTS */}
+          {activeTab === 'earnings' && (
+            <motion.div
+              key="earnings"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-6"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-bold font-display text-slate-900">Earnings & Payouts</h2>
+                  <p className="text-slate-500 text-sm mt-1">
+                    Track earned referral commissions, eligible balance, and payout transaction history.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setPayoutError(null);
+                    setShowPayoutModal(true);
+                  }}
+                  disabled={!earnings || parseFloat(earnings.summary.eligible_balance) < parseFloat(earnings.summary.min_payout_threshold)}
+                >
+                  Request Payout
+                </Button>
+              </div>
+
+              {payoutSuccess && <Alert variant="success" description={payoutSuccess} className="text-sm" />}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <Card className="p-5 bg-white border border-slate-100">
+                  <div className="text-xs font-bold uppercase text-slate-400">Total Earned</div>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1">
+                    ₹{parseFloat(earnings?.summary.total_earned || '0').toLocaleString('en-IN')}
+                  </div>
+                </Card>
+                <Card className="p-5 bg-white border border-slate-100">
+                  <div className="text-xs font-bold uppercase text-slate-400">Pending Verification</div>
+                  <div className="text-2xl font-extrabold text-amber-600 mt-1">
+                    ₹{parseFloat(earnings?.summary.pending_verification || '0').toLocaleString('en-IN')}
+                  </div>
+                </Card>
+                <Card className="p-5 bg-white border border-slate-100">
+                  <div className="text-xs font-bold uppercase text-slate-400">Eligible for Payout</div>
+                  <div className="text-2xl font-extrabold text-teal-600 mt-1">
+                    ₹{parseFloat(earnings?.summary.eligible_balance || '0').toLocaleString('en-IN')}
+                  </div>
+                </Card>
+                <Card className="p-5 bg-white border border-slate-100">
+                  <div className="text-xs font-bold uppercase text-slate-400">Paid Out</div>
+                  <div className="text-2xl font-extrabold text-emerald-600 mt-1">
+                    ₹{parseFloat(earnings?.summary.paid_out || '0').toLocaleString('en-IN')}
+                  </div>
+                </Card>
+              </div>
+
+              {showPayoutModal && (
+                <Card className="p-6 bg-white border border-teal-200 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display font-bold text-lg text-slate-900">Submit Payout Request</h3>
+                    <button
+                      type="button"
+                      onClick={() => setShowPayoutModal(false)}
+                      className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {payoutError && <Alert variant="error" description={payoutError} className="text-sm" />}
+                  <form onSubmit={handlePayoutSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Amount (INR) *</label>
+                      <Input
+                        type="number"
+                        min={1000}
+                        placeholder="e.g. 2500"
+                        value={payoutAmount}
+                        onChange={(e) => setPayoutAmount(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Method *</label>
+                      <select
+                        aria-label="Payout Method"
+                        value={payoutMethod}
+                        onChange={(e) => setPayoutMethod(e.target.value as 'upi' | 'bank_transfer')}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                      >
+                        <option value="upi">UPI</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase mb-1">UPI ID / Bank Details *</label>
+                      <Input
+                        placeholder="partner@upi or A/C + IFSC"
+                        value={payoutDetails}
+                        onChange={(e) => setPayoutDetails(e.target.value)}
+                      />
+                    </div>
+                    <div className="md:col-span-3 flex justify-end">
+                      <Button type="submit" disabled={isSubmittingPayout}>
+                        {isSubmittingPayout ? 'Submitting...' : 'Confirm Payout Request'}
+                      </Button>
+                    </div>
+                  </form>
+                </Card>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Card className="p-6 bg-white border border-slate-100 space-y-4">
+                  <h3 className="font-display font-bold text-base text-slate-900">Commission Ledger</h3>
+                  {!earnings || earnings.commissions.length === 0 ? (
+                    <p className="text-sm text-slate-500">No commissions earned yet. Commissions appear once a referred therapist is placed.</p>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {earnings.commissions.map(c => (
+                        <div key={c.id} className="py-3 flex items-center justify-between text-sm">
+                          <div>
+                            <div className="font-semibold text-slate-900">{c.candidate_name}</div>
+                            <div className="text-xs text-slate-500">{c.vacancy_title || 'Placement'} • {new Date(c.created_at).toLocaleDateString()}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-bold text-slate-900">₹{parseFloat(c.amount).toLocaleString('en-IN')}</div>
+                            <span className="text-xs text-teal-700 font-semibold">{c.status_label}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+
+                <Card className="p-6 bg-white border border-slate-100 space-y-4">
+                  <h3 className="font-display font-bold text-base text-slate-900">Payout Transaction History</h3>
+                  {!earnings || earnings.payouts.length === 0 ? (
+                    <p className="text-sm text-slate-500">No payout requests submitted yet.</p>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {earnings.payouts.map(p => (
+                        <div key={p.id} className="py-3 flex items-center justify-between text-sm">
+                          <div>
+                            <div className="font-semibold text-slate-900">{p.method_label} • {p.payout_details}</div>
+                            <div className="text-xs text-slate-500">{new Date(p.created_at).toLocaleDateString()}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-bold text-slate-900">₹{parseFloat(p.amount).toLocaleString('en-IN')}</div>
+                            <span className="text-xs text-emerald-700 font-semibold">{p.status_label}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              </div>
             </motion.div>
           )}
 

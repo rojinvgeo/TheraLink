@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -1179,6 +1179,116 @@ class AdminTherapistReferralUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = TherapistReferral
         fields = ['status', 'notes']
+
+
+MIN_PAYOUT_THRESHOLD = 1000
+
+
+def compute_partner_earnings_summary(partner):
+    """Compute partner commission and payout totals from DB aggregates."""
+    from decimal import Decimal
+    from django.db.models import Sum
+
+    commissions = partner.commissions.all()
+    total_earned = commissions.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    pending_verification = commissions.filter(status='pending').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    eligible_total = commissions.filter(status__in=['eligible', 'paid']).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+
+    payouts = partner.payout_requests.all()
+    paid_out = payouts.filter(status='paid').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    reserved = payouts.filter(status__in=['requested', 'approved']).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    eligible_balance = max(Decimal('0.00'), eligible_total - paid_out - reserved)
+
+    return {
+        'total_earned': f"{total_earned:.2f}",
+        'pending_verification': f"{pending_verification:.2f}",
+        'eligible_balance': f"{eligible_balance:.2f}",
+        'paid_out': f"{paid_out:.2f}",
+        'reserved_in_payouts': f"{reserved:.2f}",
+        'min_payout_threshold': f"{Decimal(str(MIN_PAYOUT_THRESHOLD)):.2f}",
+    }
+
+
+class ReferralCommissionSerializer(serializers.ModelSerializer):
+    candidate_name = serializers.CharField(source='referral.candidate_name', read_only=True)
+    vacancy_title = serializers.CharField(source='referral.vacancy.title', read_only=True, default='')
+    status_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ReferralCommission
+        fields = [
+            'id',
+            'referral',
+            'candidate_name',
+            'vacancy_title',
+            'amount',
+            'status',
+            'status_label',
+            'notes',
+            'created_at',
+        ]
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+
+class PayoutRequestSerializer(serializers.ModelSerializer):
+    method_label = serializers.SerializerMethodField()
+    status_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PayoutRequest
+        fields = [
+            'id',
+            'partner',
+            'amount',
+            'payout_method',
+            'method_label',
+            'payout_details',
+            'status',
+            'status_label',
+            'reference_number',
+            'admin_notes',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'partner', 'status', 'reference_number', 'admin_notes', 'created_at']
+
+    def get_method_label(self, obj):
+        return obj.get_payout_method_display()
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+    def validate_payout_details(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError('Bank account or UPI details are required.')
+        return cleaned
+
+    def validate_amount(self, value):
+        from decimal import Decimal
+
+        if value < Decimal(str(MIN_PAYOUT_THRESHOLD)):
+            raise serializers.ValidationError(f'Minimum payout request amount is ₹{MIN_PAYOUT_THRESHOLD}.')
+        return value
+
+    def validate(self, attrs):
+        from decimal import Decimal
+
+        request = self.context.get('request')
+        partner = request.user.partner_profile
+        summary = compute_partner_earnings_summary(partner)
+        eligible = Decimal(summary['eligible_balance'])
+        if attrs['amount'] > eligible:
+            raise serializers.ValidationError({
+                'amount': f'Requested amount exceeds your eligible balance (₹{eligible}).'
+            })
+        return attrs
+
+    def create(self, validated_data):
+        partner = self.context['request'].user.partner_profile
+        return PayoutRequest.objects.create(partner=partner, **validated_data)
+
 
 
 

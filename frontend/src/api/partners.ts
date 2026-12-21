@@ -275,6 +275,63 @@ export async function createPartnerReferral(formData: FormData): Promise<Therapi
   });
 }
 
+export interface PartnerEarningsSummary {
+  total_earned: string;
+  pending_verification: string;
+  eligible_balance: string;
+  paid_out: string;
+  reserved_in_payouts: string;
+  min_payout_threshold: string;
+}
+
+export interface ReferralCommissionItem {
+  id: string;
+  referral: string;
+  candidate_name: string;
+  vacancy_title: string;
+  amount: string;
+  status: 'pending' | 'eligible' | 'paid';
+  status_label: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface PayoutRequestItem {
+  id: string;
+  amount: string;
+  payout_method: 'upi' | 'bank_transfer';
+  method_label: string;
+  payout_details: string;
+  status: 'requested' | 'approved' | 'paid' | 'rejected';
+  status_label: string;
+  reference_number: string;
+  created_at: string;
+}
+
+export interface PartnerEarningsResponse {
+  summary: PartnerEarningsSummary;
+  commissions: ReferralCommissionItem[];
+  payouts: PayoutRequestItem[];
+}
+
+export async function getPartnerEarnings(): Promise<PartnerEarningsResponse> {
+  return apiRequest<PartnerEarningsResponse>('/partner/earnings/', {
+    method: 'GET',
+  });
+}
+
+export async function createPartnerPayoutRequest(input: {
+  amount: number;
+  payout_method: 'upi' | 'bank_transfer';
+  payout_details: string;
+}): Promise<PayoutRequestItem> {
+  return apiRequest<PayoutRequestItem>('/partner/payouts/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+
 
 
 
