@@ -58,6 +58,10 @@ from .views import (
     CentreApplicationShortlistView,
     CentreScheduleInterviewView,
     CentreInterviewFeedbackView,
+    CentreApplicationSelectView,
+    CentreApplicationOfferView,
+    CentreRecruitmentTrackingView,
+    CentreRecruitmentHistoryView,
 )
 
 router = DefaultRouter()
@@ -118,6 +122,10 @@ urlpatterns = [
     path('centre/applications/<uuid:application_id>/shortlist/', CentreApplicationShortlistView.as_view(), name='centre-application-shortlist'),
     path('centre/applications/<uuid:application_id>/interviews/', CentreScheduleInterviewView.as_view(), name='centre-schedule-interview'),
     path('centre/interviews/<int:pk>/feedback/', CentreInterviewFeedbackView.as_view(), name='centre-interview-feedback'),
+    path('centre/applications/<uuid:application_id>/select/', CentreApplicationSelectView.as_view(), name='centre-application-select'),
+    path('centre/applications/<uuid:application_id>/offer/', CentreApplicationOfferView.as_view(), name='centre-application-offer'),
+    path('centre/recruitment/tracking/', CentreRecruitmentTrackingView.as_view(), name='centre-recruitment-tracking'),
+    path('centre/recruitment/history/', CentreRecruitmentHistoryView.as_view(), name='centre-recruitment-history'),
     path('admin/centres/', AdminCentreListView.as_view(), name='admin-centre-list'),
     path('admin/centres/<int:pk>/', AdminCentreVerifyView.as_view(), name='admin-centre-verify'),
     path('', include(router.urls)),

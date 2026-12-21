@@ -472,6 +472,8 @@ class CentreVacancyApplicationSerializer(serializers.ModelSerializer):
     therapist_qualifications = serializers.CharField(source='therapist.qualifications', read_only=True)
     status_label = serializers.SerializerMethodField()
     interview_mode_label = serializers.SerializerMethodField()
+    offer_status_label = serializers.SerializerMethodField()
+    joining_status_label = serializers.SerializerMethodField()
     interviews = InterviewSerializer(many=True, read_only=True)
 
     class Meta:
@@ -495,6 +497,16 @@ class CentreVacancyApplicationSerializer(serializers.ModelSerializer):
             'interview_location',
             'interview_instructions',
             'interviews',
+            'offer_status',
+            'offer_status_label',
+            'offer_role',
+            'offer_compensation',
+            'offer_notes',
+            'offer_issued_at',
+            'offer_responded_at',
+            'joining_status',
+            'joining_status_label',
+            'joining_date',
             'created_at',
             'updated_at',
         ]
@@ -507,6 +519,12 @@ class CentreVacancyApplicationSerializer(serializers.ModelSerializer):
 
     def get_interview_mode_label(self, obj):
         return obj.get_interview_mode_display() if obj.interview_mode else None
+
+    def get_offer_status_label(self, obj):
+        return obj.get_offer_status_display()
+
+    def get_joining_status_label(self, obj):
+        return obj.get_joining_status_display()
 
 
 class CentreScheduleInterviewSerializer(serializers.Serializer):
@@ -522,6 +540,40 @@ class CentreInterviewFeedbackSerializer(serializers.Serializer):
     outcome = serializers.ChoiceField(
         choices=[choice for choice in Interview.OUTCOME_CHOICES if choice[0] != 'pending']
     )
+
+
+class CentreSelectCandidateSerializer(serializers.Serializer):
+    selected = serializers.BooleanField(required=False, default=True)
+    issue_offer = serializers.BooleanField(required=False, default=False)
+    offer_role = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
+    offer_compensation = serializers.CharField(max_length=150, required=False, allow_blank=True, default='')
+    joining_date = serializers.DateField(required=False, allow_null=True)
+    offer_notes = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class CentreOfferCreateSerializer(serializers.Serializer):
+    offer_role = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
+    offer_compensation = serializers.CharField(max_length=150, allow_blank=False)
+    joining_date = serializers.DateField(required=False, allow_null=True)
+    offer_notes = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class CentreOfferStatusUpdateSerializer(serializers.Serializer):
+    offer_status = serializers.ChoiceField(
+        choices=[('accepted', 'Accepted'), ('declined', 'Declined')],
+        required=False,
+    )
+    joining_status = serializers.ChoiceField(
+        choices=[('confirmed', 'Confirmed'), ('joined', 'Joined'), ('did_not_join', 'Did Not Join')],
+        required=False,
+    )
+    joining_date = serializers.DateField(required=False, allow_null=True)
+    offer_notes = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        if not attrs.get('offer_status') and not attrs.get('joining_status') and 'joining_date' not in attrs and 'offer_notes' not in attrs:
+            raise serializers.ValidationError('Provide offer_status, joining_status, joining_date, or offer_notes.')
+        return attrs
 
 
 class JobApplicationSerializer(serializers.ModelSerializer):
@@ -548,6 +600,8 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             'interview_location', 'interview_instructions',
             'interviews',
             'offer_status', 'offer_status_label',
+            'offer_role', 'offer_compensation', 'offer_notes',
+            'offer_issued_at', 'offer_responded_at',
             'joining_status', 'joining_status_label', 'joining_date',
             'created_at', 'updated_at',
         ]
@@ -558,6 +612,8 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             'interview_scheduled_at', 'interview_mode', 'interview_mode_label',
             'interview_location', 'interview_instructions',
             'offer_status', 'offer_status_label',
+            'offer_role', 'offer_compensation', 'offer_notes',
+            'offer_issued_at', 'offer_responded_at',
             'joining_status', 'joining_status_label', 'joining_date',
             'created_at', 'updated_at',
         ]

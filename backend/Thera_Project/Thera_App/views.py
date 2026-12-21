@@ -33,6 +33,8 @@ from .serializers import (
     CentreVacancySerializer, CentreTherapistSerializer,
     InterviewSerializer, CentreVacancyApplicationSerializer,
     CentreScheduleInterviewSerializer, CentreInterviewFeedbackSerializer,
+    CentreSelectCandidateSerializer, CentreOfferCreateSerializer,
+    CentreOfferStatusUpdateSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -1651,6 +1653,295 @@ class CentreInterviewFeedbackView(APIView):
         interview.save(update_fields=['feedback', 'rating', 'outcome', 'feedback_submitted_at', 'updated_at'])
 
         return Response(InterviewSerializer(interview).data, status=status.HTTP_200_OK)
+
+
+class CentreApplicationSelectView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def post(self, request, application_id, *args, **kwargs):
+        from django.shortcuts import get_object_or_404
+        centre = request.user.centre_profile
+        application = get_object_or_404(JobApplication, pk=application_id, vacancy__centre=centre)
+        serializer = CentreSelectCandidateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if application.status == 'joined':
+            return Response(
+                {'detail': 'Candidate has already joined for this vacancy.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not data['selected']:
+            application.status = 'not_selected'
+            application.save(update_fields=['status', 'updated_at'])
+            return Response(CentreVacancyApplicationSerializer(application).data, status=status.HTTP_200_OK)
+
+        if data.get('issue_offer'):
+            compensation = (data.get('offer_compensation') or '').strip()
+            if not compensation:
+                return Response(
+                    {'offer_compensation': ['Compensation is required when issuing an offer.']},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            application.status = 'offer_issued'
+            application.offer_status = 'issued'
+            application.offer_role = (data.get('offer_role') or '').strip() or application.vacancy.title
+            application.offer_compensation = compensation
+            application.joining_date = data.get('joining_date')
+            application.offer_notes = data.get('offer_notes', '')
+            application.offer_issued_at = timezone.now()
+            application.offer_responded_at = None
+            application.save(
+                update_fields=[
+                    'status',
+                    'offer_status',
+                    'offer_role',
+                    'offer_compensation',
+                    'joining_date',
+                    'offer_notes',
+                    'offer_issued_at',
+                    'offer_responded_at',
+                    'updated_at',
+                ]
+            )
+        else:
+            application.status = 'selected'
+            application.save(update_fields=['status', 'updated_at'])
+
+        return Response(CentreVacancyApplicationSerializer(application).data, status=status.HTTP_200_OK)
+
+
+class CentreApplicationOfferView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def post(self, request, application_id, *args, **kwargs):
+        from django.shortcuts import get_object_or_404
+        centre = request.user.centre_profile
+        application = get_object_or_404(JobApplication, pk=application_id, vacancy__centre=centre)
+        if application.status == 'joined':
+            return Response(
+                {'detail': 'Cannot modify offer after candidate has joined.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if application.offer_status == 'accepted':
+            return Response(
+                {'detail': 'Offer has already been accepted.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = CentreOfferCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        application.status = 'offer_issued'
+        application.offer_status = 'issued'
+        application.offer_role = (data.get('offer_role') or '').strip() or application.vacancy.title
+        application.offer_compensation = data['offer_compensation'].strip()
+        application.joining_date = data.get('joining_date')
+        application.offer_notes = data.get('offer_notes', '')
+        application.offer_issued_at = application.offer_issued_at or timezone.now()
+        application.offer_responded_at = None
+        application.joining_status = 'not_confirmed'
+        application.save(
+            update_fields=[
+                'status',
+                'offer_status',
+                'offer_role',
+                'offer_compensation',
+                'joining_date',
+                'offer_notes',
+                'offer_issued_at',
+                'offer_responded_at',
+                'joining_status',
+                'updated_at',
+            ]
+        )
+        return Response(CentreVacancyApplicationSerializer(application).data, status=status.HTTP_200_OK)
+
+    def patch(self, request, application_id, *args, **kwargs):
+        from django.shortcuts import get_object_or_404
+        centre = request.user.centre_profile
+        application = get_object_or_404(JobApplication, pk=application_id, vacancy__centre=centre)
+        serializer = CentreOfferStatusUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        update_fields = ['updated_at']
+        new_offer_status = data.get('offer_status')
+        new_joining_status = data.get('joining_status')
+
+        if new_offer_status:
+            if application.status == 'joined':
+                return Response(
+                    {'detail': 'Cannot change offer status after candidate has joined.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if application.offer_status == 'not_issued':
+                return Response(
+                    {'detail': 'Issue an offer before updating offer status.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            application.offer_status = new_offer_status
+            application.offer_responded_at = timezone.now()
+            update_fields.extend(['offer_status', 'offer_responded_at'])
+            if new_offer_status == 'accepted':
+                application.status = 'offer_issued'
+                if application.joining_status == 'not_confirmed':
+                    application.joining_status = 'confirmed'
+                    update_fields.append('joining_status')
+                update_fields.append('status')
+            elif new_offer_status == 'declined':
+                application.status = 'not_selected'
+                application.joining_status = 'not_confirmed'
+                update_fields.extend(['status', 'joining_status'])
+
+        if new_joining_status:
+            if application.offer_status != 'accepted':
+                return Response(
+                    {'detail': 'Offer must be accepted before updating joining status.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            application.joining_status = new_joining_status
+            update_fields.append('joining_status')
+            if new_joining_status == 'joined':
+                application.status = 'joined'
+                update_fields.append('status')
+
+        if 'joining_date' in data:
+            application.joining_date = data['joining_date']
+            update_fields.append('joining_date')
+
+        if 'offer_notes' in data:
+            application.offer_notes = data['offer_notes']
+            update_fields.append('offer_notes')
+
+        application.save(update_fields=list(dict.fromkeys(update_fields)))
+        return Response(CentreVacancyApplicationSerializer(application).data, status=status.HTTP_200_OK)
+
+
+def _count_vacancy_stages(apps):
+    counts = {
+        'submitted': 0,
+        'shortlisted': 0,
+        'interview_scheduled': 0,
+        'selected': 0,
+        'offer_issued': 0,
+        'offer_accepted': 0,
+        'offer_declined': 0,
+        'joined': 0,
+        'not_selected': 0,
+        'total_applicants': len(apps),
+    }
+    for app in apps:
+        if app.status in counts:
+            counts[app.status] += 1
+        if app.offer_status == 'accepted':
+            counts['offer_accepted'] += 1
+        elif app.offer_status == 'declined':
+            counts['offer_declined'] += 1
+    return counts
+
+
+class CentreRecruitmentTrackingView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def get(self, request, *args, **kwargs):
+        centre = request.user.centre_profile
+        vacancies = (
+            Vacancy.objects.filter(centre=centre, status__in=['active', 'draft'])
+            .prefetch_related('applications')
+            .order_by('-created_at')
+        )
+        totals = {
+            'submitted': 0,
+            'shortlisted': 0,
+            'interview_scheduled': 0,
+            'selected': 0,
+            'offer_issued': 0,
+            'offer_accepted': 0,
+            'offer_declined': 0,
+            'joined': 0,
+            'not_selected': 0,
+            'total_applicants': 0,
+        }
+        vacancy_rows = []
+        for vacancy in vacancies:
+            apps = list(vacancy.applications.all())
+            counts = _count_vacancy_stages(apps)
+            for key, val in counts.items():
+                totals[key] += val
+            vacancy_rows.append(
+                {
+                    'id': str(vacancy.id),
+                    'title': vacancy.title,
+                    'location': vacancy.location,
+                    'employment_type': vacancy.employment_type,
+                    'status': vacancy.status,
+                    'status_label': vacancy.get_status_display(),
+                    'counts': counts,
+                }
+            )
+        return Response({'totals': totals, 'vacancies': vacancy_rows}, status=status.HTTP_200_OK)
+
+
+class CentreRecruitmentHistoryView(APIView):
+    permission_classes = [IsVerifiedCentre]
+
+    def get(self, request, *args, **kwargs):
+        centre = request.user.centre_profile
+        vacancies = (
+            Vacancy.objects.filter(centre=centre)
+            .filter(Q(status__in=['closed', 'archived']) | Q(applications__status='joined'))
+            .distinct()
+            .prefetch_related('applications__therapist__user', 'applications__interviews')
+            .order_by('-updated_at', '-created_at')
+        )
+        history_rows = []
+        for vacancy in vacancies:
+            apps = list(vacancy.applications.all())
+            shortlisted_count = sum(
+                1
+                for app in apps
+                if app.status in ('shortlisted', 'interview_scheduled', 'selected', 'offer_issued', 'joined')
+            )
+            interviewed_count = sum(
+                1 for app in apps if app.status in ('interview_scheduled', 'selected', 'offer_issued', 'joined') or app.interviews.exists()
+            )
+            offered_count = sum(1 for app in apps if app.offer_status != 'not_issued')
+            hired_apps = [app for app in apps if app.status == 'joined']
+            hired_candidates = [
+                {
+                    'application_id': str(app.id),
+                    'therapist_name': app.therapist.user.get_full_name().strip() or 'Verified Therapist',
+                    'offer_role': app.offer_role or vacancy.title,
+                    'offer_compensation': app.offer_compensation,
+                    'joining_date': app.joining_date,
+                    'joining_status': app.joining_status,
+                    'joining_status_label': app.get_joining_status_display(),
+                }
+                for app in hired_apps
+            ]
+            history_rows.append(
+                {
+                    'id': str(vacancy.id),
+                    'title': vacancy.title,
+                    'location': vacancy.location,
+                    'employment_type': vacancy.employment_type,
+                    'status': vacancy.status,
+                    'status_label': vacancy.get_status_display(),
+                    'posted_at': vacancy.posted_at,
+                    'closes_at': vacancy.closes_at,
+                    'updated_at': vacancy.updated_at,
+                    'total_applicants': len(apps),
+                    'shortlisted_count': shortlisted_count,
+                    'interviewed_count': interviewed_count,
+                    'offered_count': offered_count,
+                    'hired_count': len(hired_apps),
+                    'hired_candidates': hired_candidates,
+                }
+            )
+        return Response(history_rows, status=status.HTTP_200_OK)
 
 
 

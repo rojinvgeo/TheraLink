@@ -2136,6 +2136,188 @@ class CentrePortalStory104Tests(APITestCase):
         )
 
 
+class CentreSelectionOfferHistoryTests(APITestCase):
+    def setUp(self):
+        self.centre_user = User.objects.create_user(
+            username='centre105@example.com',
+            email='centre105@example.com',
+            password='Password@123',
+        )
+        self.centre = CentreProfile.objects.create(
+            user=self.centre_user,
+            centre_name='Bloom CDC',
+            contact_person='Meera Nair',
+            phone_number='+91 9800112233',
+            location='Chennai',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.centre_token = Token.objects.create(user=self.centre_user).key
+
+        self.other_user = User.objects.create_user(
+            username='other105@example.com',
+            email='other105@example.com',
+            password='Password@123',
+        )
+        self.other_centre = CentreProfile.objects.create(
+            user=self.other_user,
+            centre_name='Other CDC',
+            contact_person='Kiran',
+            phone_number='+91 9811223344',
+            location='Pune',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.other_token = Token.objects.create(user=self.other_user).key
+
+        self.vacancy = Vacancy.objects.create(
+            centre=self.centre,
+            title='Pediatric Occupational Therapist',
+            slug='pediatric-ot-105',
+            status='active',
+            location='Chennai',
+            employment_type='full_time',
+            summary='Full-time OT role.',
+        )
+
+        self.t1_user = User.objects.create_user(
+            username='therapist105a@example.com',
+            email='therapist105a@example.com',
+            password='Password@123',
+            first_name='Asha',
+            last_name='Menon',
+        )
+        self.t1 = TherapistProfile.objects.create(
+            user=self.t1_user,
+            phone_number='+91 9900011122',
+            location='Chennai',
+            specialisations='Occupational Therapy',
+            qualifications='MOT',
+            experience_years=4,
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.app1 = JobApplication.objects.create(
+            therapist=self.t1,
+            vacancy=self.vacancy,
+            status='interview_scheduled',
+        )
+
+        self.t2_user = User.objects.create_user(
+            username='therapist105b@example.com',
+            email='therapist105b@example.com',
+            password='Password@123',
+            first_name='Vikram',
+            last_name='Rao',
+        )
+        self.t2 = TherapistProfile.objects.create(
+            user=self.t2_user,
+            phone_number='+91 9900011133',
+            location='Chennai',
+            specialisations='Occupational Therapy',
+            qualifications='BOT',
+            experience_years=2,
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.app2 = JobApplication.objects.create(
+            therapist=self.t2,
+            vacancy=self.vacancy,
+            status='shortlisted',
+        )
+
+    def test_selection_offer_transitions_tracking_and_history(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.centre_token)
+
+        # 1. Mark app1 as Selected
+        select_url = reverse('centre-application-select', kwargs={'application_id': self.app1.id})
+        sel_resp = self.client.post(select_url, {'selected': True}, format='json')
+        self.assertEqual(sel_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(sel_resp.data['status'], 'selected')
+
+        # 2. Issue Offer for app1
+        offer_url = reverse('centre-application-offer', kwargs={'application_id': self.app1.id})
+        issue_resp = self.client.post(
+            offer_url,
+            {
+                'offer_role': 'Senior Pediatric OT',
+                'offer_compensation': 'INR 6.5 LPA',
+                'joining_date': '2027-01-15',
+                'offer_notes': 'Includes relocation allowance.',
+            },
+            format='json',
+        )
+        self.assertEqual(issue_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(issue_resp.data['status'], 'offer_issued')
+        self.assertEqual(issue_resp.data['offer_status'], 'issued')
+        self.assertEqual(issue_resp.data['offer_role'], 'Senior Pediatric OT')
+        self.assertEqual(issue_resp.data['offer_compensation'], 'INR 6.5 LPA')
+
+        # 3. Cannot mark joined before offer is accepted
+        invalid_join = self.client.patch(offer_url, {'joining_status': 'joined'}, format='json')
+        self.assertEqual(invalid_join.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 4. Accept offer -> auto-confirms joining_status
+        accept_resp = self.client.patch(offer_url, {'offer_status': 'accepted'}, format='json')
+        self.assertEqual(accept_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(accept_resp.data['offer_status'], 'accepted')
+        self.assertEqual(accept_resp.data['joining_status'], 'confirmed')
+
+        # 5. Mark Joined
+        joined_resp = self.client.patch(offer_url, {'joining_status': 'joined'}, format='json')
+        self.assertEqual(joined_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(joined_resp.data['status'], 'joined')
+        self.assertEqual(joined_resp.data['joining_status'], 'joined')
+
+        # 6. Issue offer to app2 and mark Declined
+        offer2_url = reverse('centre-application-offer', kwargs={'application_id': self.app2.id})
+        self.client.post(
+            offer2_url,
+            {'offer_compensation': 'INR 5.2 LPA'},
+            format='json',
+        )
+        decline_resp = self.client.patch(offer2_url, {'offer_status': 'declined'}, format='json')
+        self.assertEqual(decline_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(decline_resp.data['offer_status'], 'declined')
+        self.assertEqual(decline_resp.data['status'], 'not_selected')
+
+        # 7. Recruitment Tracking reflects stage counts
+        tracking_url = reverse('centre-recruitment-tracking')
+        tracking_resp = self.client.get(tracking_url)
+        self.assertEqual(tracking_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(tracking_resp.data['totals']['joined'], 1)
+        self.assertEqual(tracking_resp.data['totals']['offer_accepted'], 1)
+        self.assertEqual(tracking_resp.data['totals']['offer_declined'], 1)
+        self.assertEqual(tracking_resp.data['totals']['total_applicants'], 2)
+
+        # 8. Close vacancy and check Recruitment History
+        self.vacancy.status = 'closed'
+        self.vacancy.save(update_fields=['status'])
+        history_url = reverse('centre-recruitment-history')
+        history_resp = self.client.get(history_url)
+        self.assertEqual(history_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(history_resp.data), 1)
+        row = history_resp.data[0]
+        self.assertEqual(row['title'], 'Pediatric Occupational Therapist')
+        self.assertEqual(row['shortlisted_count'], 1)
+        self.assertEqual(row['offered_count'], 2)
+        self.assertEqual(row['hired_count'], 1)
+        self.assertEqual(row['hired_candidates'][0]['therapist_name'], 'Asha Menon')
+        self.assertEqual(row['hired_candidates'][0]['offer_compensation'], 'INR 6.5 LPA')
+
+        # 9. Cross-centre isolation
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.other_token)
+        self.assertEqual(
+            self.client.post(select_url, {'selected': True}, format='json').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.patch(offer_url, {'offer_status': 'declined'}, format='json').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+
+
 
 
 

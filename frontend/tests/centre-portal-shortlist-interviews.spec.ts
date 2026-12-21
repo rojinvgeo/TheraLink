@@ -120,6 +120,36 @@ test.describe('Story 10.4: Shortlist Candidates, Schedule Interviews & Record Fe
       });
     });
 
+    await page.route('**/api/v1/centre/recruitment/tracking/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          totals: {
+            submitted: 0,
+            shortlisted: 0,
+            interview_scheduled: 0,
+            selected: 0,
+            offer_issued: 0,
+            offer_accepted: 0,
+            offer_declined: 0,
+            joined: 0,
+            not_selected: 0,
+            total_applicants: 0,
+          },
+          vacancies: [],
+        }),
+      });
+    });
+
+    await page.route('**/api/v1/centre/recruitment/history/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+    });
+
     await page.route(`**/api/v1/centre/vacancies/${vacancyId}/applications/**`, async (route) => {
       await route.fulfill({
         status: 200,

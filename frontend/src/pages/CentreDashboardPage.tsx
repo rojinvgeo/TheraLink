@@ -28,6 +28,9 @@ import {
   MessageSquare,
   Star,
   Users,
+  Award,
+  TrendingUp,
+  History,
 } from 'lucide-react';
 import { Card, Button, Badge, Input, Alert } from '../components/ui';
 import {
@@ -46,6 +49,11 @@ import {
   shortlistTherapistForVacancy,
   scheduleCentreInterview,
   submitCentreInterviewFeedback,
+  selectCentreApplication,
+  issueCentreOffer,
+  updateCentreOfferStatus,
+  getCentreRecruitmentTracking,
+  getCentreRecruitmentHistory,
 } from '../api/centres';
 import type {
   CentreProfileData,
@@ -56,6 +64,8 @@ import type {
   CentreInterviewItem,
   InterviewMode,
   InterviewOutcome,
+  CentreRecruitmentTrackingResponse,
+  CentreRecruitmentHistoryItem,
 } from '../api/centres';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
 
@@ -184,6 +194,20 @@ export default function CentreDashboardPage(): ReactNode {
   const [fbSaving, setFbSaving] = useState(false);
   const [fbError, setFbError] = useState<string | null>(null);
 
+  const [offerModalApp, setOfferModalApp] = useState<CentreVacancyApplicationItem | null>(null);
+  const [offerRole, setOfferRole] = useState('');
+  const [offerCompensation, setOfferCompensation] = useState('');
+  const [offerJoiningDate, setOfferJoiningDate] = useState('');
+  const [offerNotes, setOfferNotes] = useState('');
+  const [offerSaving, setOfferSaving] = useState(false);
+  const [offerError, setOfferError] = useState<string | null>(null);
+
+  const [recruitmentTab, setRecruitmentTab] = useState<'tracking' | 'history'>('tracking');
+  const [trackingData, setTrackingData] = useState<CentreRecruitmentTrackingResponse | null>(null);
+  const [historyItems, setHistoryItems] = useState<CentreRecruitmentHistoryItem[]>([]);
+  const [recruitmentLoading, setRecruitmentLoading] = useState(false);
+  const [recruitmentError, setRecruitmentError] = useState<string | null>(null);
+
   const syncForm = (data: CentreProfileData) => {
     setProfile(data);
     setCentreName(data.centre_name || '');
@@ -260,6 +284,105 @@ export default function CentreDashboardPage(): ReactNode {
       cancelled = true;
     };
   }, [profile?.is_verified]);
+
+  const loadRecruitmentOverview = async () => {
+    setRecruitmentLoading(true);
+    setRecruitmentError(null);
+    try {
+      const [tracking, history] = await Promise.all([
+        getCentreRecruitmentTracking(),
+        getCentreRecruitmentHistory(),
+      ]);
+      setTrackingData(tracking);
+      setHistoryItems(history);
+    } catch {
+      setRecruitmentError('Unable to load recruitment tracking and history.');
+    } finally {
+      setRecruitmentLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!profile?.is_verified) {
+      setTrackingData(null);
+      setHistoryItems([]);
+      return;
+    }
+    loadRecruitmentOverview();
+  }, [profile?.is_verified]);
+
+  const handleMarkSelected = async (app: CentreVacancyApplicationItem) => {
+    setPipelineError(null);
+    setPipelineSuccess(null);
+    try {
+      const updated = await selectCentreApplication(app.id, { selected: true });
+      setApplications((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setPipelineSuccess(`${app.therapist_name} marked as Selected.`);
+      loadRecruitmentOverview();
+    } catch (err: unknown) {
+      setPipelineError(err instanceof Error ? err.message : 'Unable to mark candidate as selected.');
+    }
+  };
+
+  const openOfferModal = (app: CentreVacancyApplicationItem) => {
+    setOfferModalApp(app);
+    setOfferRole(app.offer_role || app.vacancy_title || '');
+    setOfferCompensation(app.offer_compensation || '');
+    setOfferJoiningDate(app.joining_date || '');
+    setOfferNotes(app.offer_notes || '');
+    setOfferError(null);
+  };
+
+  const handleIssueOffer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!offerModalApp) return;
+    if (!offerCompensation.trim()) {
+      setOfferError('Compensation details are required.');
+      return;
+    }
+    setOfferSaving(true);
+    setOfferError(null);
+    setPipelineError(null);
+    setPipelineSuccess(null);
+    try {
+      const updated = await issueCentreOffer(offerModalApp.id, {
+        offer_role: offerRole.trim() || undefined,
+        offer_compensation: offerCompensation.trim(),
+        joining_date: offerJoiningDate || null,
+        offer_notes: offerNotes.trim(),
+      });
+      setApplications((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setPipelineSuccess(`Offer issued to ${offerModalApp.therapist_name}.`);
+      setOfferModalApp(null);
+      loadRecruitmentOverview();
+    } catch (err: unknown) {
+      setOfferError(err instanceof Error ? err.message : 'Unable to issue offer.');
+    } finally {
+      setOfferSaving(false);
+    }
+  };
+
+  const handleUpdateOfferStatus = async (
+    app: CentreVacancyApplicationItem,
+    payload: { offer_status?: 'accepted' | 'declined'; joining_status?: 'confirmed' | 'joined' | 'did_not_join' }
+  ) => {
+    setPipelineError(null);
+    setPipelineSuccess(null);
+    try {
+      const updated = await updateCentreOfferStatus(app.id, payload);
+      setApplications((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      if (payload.joining_status === 'joined') {
+        setPipelineSuccess(`${app.therapist_name} marked as Joined.`);
+      } else if (payload.offer_status === 'accepted') {
+        setPipelineSuccess(`Offer marked Accepted for ${app.therapist_name}.`);
+      } else if (payload.offer_status === 'declined') {
+        setPipelineSuccess(`Offer marked Declined for ${app.therapist_name}.`);
+      }
+      loadRecruitmentOverview();
+    } catch (err: unknown) {
+      setPipelineError(err instanceof Error ? err.message : 'Unable to update offer status.');
+    }
+  };
 
   const handleTherapistSearch = async (e?: FormEvent) => {
     if (e) e.preventDefault();
@@ -938,6 +1061,194 @@ export default function CentreDashboardPage(): ReactNode {
               )}
             </Card>
 
+            {profile.is_verified && (
+              <Card className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 flex flex-col gap-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-slate-900">
+                      Recruitment Tracking &amp; History
+                    </h2>
+                    <p className="text-sm text-slate-600 mt-1">
+                      Follow candidate stage counts across open roles or review past closed vacancies and hired outcomes.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={recruitmentTab === 'tracking' ? 'teal' : 'outline'}
+                      icon={<TrendingUp size={14} />}
+                      onClick={() => setRecruitmentTab('tracking')}
+                    >
+                      Recruitment Tracking
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={recruitmentTab === 'history' ? 'teal' : 'outline'}
+                      icon={<History size={14} />}
+                      onClick={() => setRecruitmentTab('history')}
+                    >
+                      Recruitment History
+                    </Button>
+                  </div>
+                </div>
+
+                {recruitmentError && <Alert variant="error" title="Error" description={recruitmentError} />}
+
+                {recruitmentLoading ? (
+                  <div className="flex items-center gap-2 text-sm text-slate-600 py-4">
+                    <RefreshCw className="animate-spin text-accent-teal" size={16} />
+                    <span>Loading recruitment overview...</span>
+                  </div>
+                ) : recruitmentTab === 'tracking' ? (
+                  !trackingData || trackingData.vacancies.length === 0 ? (
+                    <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-sm text-slate-600">
+                      No open vacancies to track yet.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-4">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+                        <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/60">
+                          <p className="text-xs text-slate-600">Applied</p>
+                          <p className="font-display text-xl font-bold text-slate-900">
+                            {trackingData.totals.submitted}
+                          </p>
+                        </div>
+                        <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/60">
+                          <p className="text-xs text-slate-600">Shortlisted</p>
+                          <p className="font-display text-xl font-bold text-slate-900">
+                            {trackingData.totals.shortlisted}
+                          </p>
+                        </div>
+                        <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/60">
+                          <p className="text-xs text-slate-600">Interviewing</p>
+                          <p className="font-display text-xl font-bold text-slate-900">
+                            {trackingData.totals.interview_scheduled}
+                          </p>
+                        </div>
+                        <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/60">
+                          <p className="text-xs text-slate-600">Selected</p>
+                          <p className="font-display text-xl font-bold text-slate-900">
+                            {trackingData.totals.selected}
+                          </p>
+                        </div>
+                        <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/60">
+                          <p className="text-xs text-slate-600">Offered</p>
+                          <p className="font-display text-xl font-bold text-slate-900">
+                            {trackingData.totals.offer_issued}
+                          </p>
+                        </div>
+                        <div className="border border-slate-200 rounded-xl p-3 bg-teal-50/70">
+                          <p className="text-xs text-teal-800">Joined</p>
+                          <p className="font-display text-xl font-bold text-teal-900">
+                            {trackingData.totals.joined}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-3">
+                        {trackingData.vacancies.map((row) => {
+                          const matchedVacancy = vacancies.find((v) => v.id === row.id);
+                          return (
+                            <div
+                              key={row.id}
+                              className="border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3"
+                            >
+                              <div className="flex flex-col gap-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h3 className="font-semibold text-slate-900">{row.title}</h3>
+                                  <Badge variant={row.status === 'active' ? 'teal' : 'blue'}>
+                                    {row.status_label}
+                                  </Badge>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                                  <span>Total: {row.counts.total_applicants}</span>
+                                  <span>Shortlisted: {row.counts.shortlisted}</span>
+                                  <span>Interviews: {row.counts.interview_scheduled}</span>
+                                  <span>Selected: {row.counts.selected}</span>
+                                  <span>Offered: {row.counts.offer_issued}</span>
+                                  <span>Joined: {row.counts.joined}</span>
+                                </div>
+                              </div>
+                              {matchedVacancy && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => openVacancyPipeline(matchedVacancy)}
+                                >
+                                  Open Pipeline
+                                </Button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )
+                ) : historyItems.length === 0 ? (
+                  <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-sm text-slate-600">
+                    No closed or filled vacancies in history yet.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {historyItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="border border-slate-200 rounded-xl p-4 flex flex-col gap-3 bg-slate-50/40"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-semibold text-slate-900">{item.title}</h3>
+                            <Badge variant={item.status === 'closed' ? 'orange' : 'purple'}>
+                              {item.status_label}
+                            </Badge>
+                            {item.hired_count > 0 && (
+                              <Badge variant="teal">{item.hired_count} Hired</Badge>
+                            )}
+                          </div>
+                          {item.location && (
+                            <span className="text-xs text-slate-600">{item.location}</span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+                          <span>Applicants: {item.total_applicants}</span>
+                          <span>Shortlisted: {item.shortlisted_count}</span>
+                          <span>Interviewed: {item.interviewed_count}</span>
+                          <span>Offers Issued: {item.offered_count}</span>
+                        </div>
+
+                        {item.hired_candidates.length > 0 && (
+                          <div className="border-t border-slate-200 pt-2.5 flex flex-col gap-1.5">
+                            <p className="text-xs font-semibold text-slate-700">Hired Outcome</p>
+                            {item.hired_candidates.map((hire) => (
+                              <div
+                                key={hire.application_id}
+                                className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white border border-slate-200 rounded-lg px-3 py-2"
+                              >
+                                <span className="font-semibold text-slate-900">
+                                  {hire.therapist_name}
+                                </span>
+                                <span className="text-slate-600">{hire.offer_role}</span>
+                                {hire.offer_compensation && (
+                                  <span className="text-slate-700">{hire.offer_compensation}</span>
+                                )}
+                                {hire.joining_date && (
+                                  <span className="text-slate-600">Joined: {hire.joining_date}</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            )}
+
             <Card className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 flex flex-col gap-5">
               <div>
                 <h2 className="font-display text-lg font-bold text-slate-900">
@@ -1353,7 +1664,7 @@ export default function CentreDashboardPage(): ReactNode {
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                              {!isShortlistedStage && (
+                              {!isShortlistedStage && app.status !== 'not_selected' && (
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -1364,19 +1675,133 @@ export default function CentreDashboardPage(): ReactNode {
                                   Shortlist
                                 </Button>
                               )}
-                              {isShortlistedStage && (
+                              {['shortlisted', 'interview_scheduled'].includes(app.status) && (
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="teal"
+                                    size="sm"
+                                    icon={<Calendar size={14} />}
+                                    onClick={() => openScheduleModal(app)}
+                                  >
+                                    Schedule Interview
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    icon={<Award size={14} />}
+                                    onClick={() => handleMarkSelected(app)}
+                                  >
+                                    Mark Selected
+                                  </Button>
+                                </>
+                              )}
+                              {app.status === 'selected' && (
                                 <Button
                                   type="button"
                                   variant="teal"
                                   size="sm"
-                                  icon={<Calendar size={14} />}
-                                  onClick={() => openScheduleModal(app)}
+                                  icon={<Award size={14} />}
+                                  onClick={() => openOfferModal(app)}
                                 >
-                                  Schedule Interview
+                                  Issue Offer
+                                </Button>
+                              )}
+                              {app.status === 'offer_issued' && app.offer_status === 'issued' && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  icon={<Edit3 size={14} />}
+                                  onClick={() => openOfferModal(app)}
+                                >
+                                  Edit Offer
                                 </Button>
                               )}
                             </div>
                           </div>
+
+                          {(app.status === 'selected' || app.offer_status !== 'not_issued' || app.status === 'joined') && (
+                            <div className="border-t border-slate-200 pt-3 flex flex-col gap-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-xs font-semibold text-slate-700">
+                                    Offer &amp; Joining
+                                  </span>
+                                  {app.offer_status !== 'not_issued' && (
+                                    <Badge
+                                      variant={
+                                        app.offer_status === 'accepted'
+                                          ? 'teal'
+                                          : app.offer_status === 'declined'
+                                            ? 'orange'
+                                            : 'blue'
+                                      }
+                                    >
+                                      Offer: {app.offer_status_label}
+                                    </Badge>
+                                  )}
+                                  {app.joining_status !== 'not_confirmed' && (
+                                    <Badge variant={app.joining_status === 'joined' ? 'teal' : 'purple'}>
+                                      {app.joining_status_label}
+                                    </Badge>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  {app.offer_status === 'issued' && (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="teal"
+                                        onClick={() =>
+                                          handleUpdateOfferStatus(app, { offer_status: 'accepted' })
+                                        }
+                                      >
+                                        Mark Accepted
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() =>
+                                          handleUpdateOfferStatus(app, { offer_status: 'declined' })
+                                        }
+                                      >
+                                        Mark Declined
+                                      </Button>
+                                    </>
+                                  )}
+                                  {app.offer_status === 'accepted' && app.status !== 'joined' && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="teal"
+                                      icon={<CheckCircle2 size={14} />}
+                                      onClick={() =>
+                                        handleUpdateOfferStatus(app, { joining_status: 'joined' })
+                                      }
+                                    >
+                                      Confirm Joined
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {app.offer_status !== 'not_issued' && (
+                                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                                  {app.offer_role && <span>Role: {app.offer_role}</span>}
+                                  {app.offer_compensation && (
+                                    <span>Compensation: {app.offer_compensation}</span>
+                                  )}
+                                  {app.joining_date && <span>Joining Date: {app.joining_date}</span>}
+                                  {app.offer_notes && <span>Notes: {app.offer_notes}</span>}
+                                </div>
+                              )}
+                            </div>
+                          )}
 
                           {app.interviews.length > 0 && (
                             <div className="border-t border-slate-200 pt-3 flex flex-col gap-2">
@@ -1640,6 +2065,100 @@ export default function CentreDashboardPage(): ReactNode {
                 </Button>
                 <Button type="submit" variant="teal" disabled={fbSaving}>
                   {fbSaving ? 'Saving...' : 'Save Feedback'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {offerModalApp && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="issue-offer-title"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-lg p-6 flex flex-col gap-4 shadow-xl">
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-3">
+              <div>
+                <h2 id="issue-offer-title" className="font-display text-lg font-bold text-slate-900">
+                  Offer Details
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Candidate: {offerModalApp.therapist_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close offer modal"
+                onClick={() => setOfferModalApp(null)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {offerError && <Alert variant="error" title="Error" description={offerError} />}
+
+            <form onSubmit={handleIssueOffer} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="offer-role" className="text-sm font-semibold text-slate-800">
+                  Offer Role
+                </label>
+                <Input
+                  id="offer-role"
+                  value={offerRole}
+                  onChange={(e) => setOfferRole(e.target.value)}
+                  placeholder="e.g. Pediatric Speech Therapist"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="offer-compensation" className="text-sm font-semibold text-slate-800">
+                  Compensation
+                </label>
+                <Input
+                  id="offer-compensation"
+                  value={offerCompensation}
+                  onChange={(e) => setOfferCompensation(e.target.value)}
+                  placeholder="e.g. INR 6.5 LPA"
+                  required
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="offer-joining-date" className="text-sm font-semibold text-slate-800">
+                  Proposed Joining Date
+                </label>
+                <Input
+                  id="offer-joining-date"
+                  type="date"
+                  value={offerJoiningDate}
+                  onChange={(e) => setOfferJoiningDate(e.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="offer-notes" className="text-sm font-semibold text-slate-800">
+                  Offer Notes (Optional)
+                </label>
+                <textarea
+                  id="offer-notes"
+                  rows={3}
+                  value={offerNotes}
+                  onChange={(e) => setOfferNotes(e.target.value)}
+                  placeholder="Probation terms, work hours, relocation support..."
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setOfferModalApp(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="teal" disabled={offerSaving}>
+                  {offerSaving ? 'Sending...' : 'Send Offer'}
                 </Button>
               </div>
             </form>

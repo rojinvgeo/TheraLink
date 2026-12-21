@@ -297,6 +297,8 @@ export async function downloadCentreTherapistResume(
 
 export type InterviewMode = 'video' | 'in_person' | 'phone';
 export type InterviewOutcome = 'pending' | 'recommended' | 'hold' | 'not_recommended';
+export type OfferStatus = 'not_issued' | 'issued' | 'accepted' | 'declined';
+export type JoiningStatus = 'not_confirmed' | 'confirmed' | 'joined' | 'did_not_join';
 
 export interface CentreInterviewItem {
   id: number;
@@ -338,8 +340,74 @@ export interface CentreVacancyApplicationItem {
   interview_location: string;
   interview_instructions: string;
   interviews: CentreInterviewItem[];
+  offer_status: OfferStatus;
+  offer_status_label: string;
+  offer_role: string;
+  offer_compensation: string;
+  offer_notes: string;
+  offer_issued_at: string | null;
+  offer_responded_at: string | null;
+  joining_status: JoiningStatus;
+  joining_status_label: string;
+  joining_date: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface CentreRecruitmentStageCounts {
+  submitted: number;
+  shortlisted: number;
+  interview_scheduled: number;
+  selected: number;
+  offer_issued: number;
+  offer_accepted: number;
+  offer_declined: number;
+  joined: number;
+  not_selected: number;
+  total_applicants: number;
+}
+
+export interface CentreRecruitmentTrackingVacancy {
+  id: string;
+  title: string;
+  location: string;
+  employment_type: string;
+  status: string;
+  status_label: string;
+  counts: CentreRecruitmentStageCounts;
+}
+
+export interface CentreRecruitmentTrackingResponse {
+  totals: CentreRecruitmentStageCounts;
+  vacancies: CentreRecruitmentTrackingVacancy[];
+}
+
+export interface CentreHiredCandidateSummary {
+  application_id: string;
+  therapist_name: string;
+  offer_role: string;
+  offer_compensation: string;
+  joining_date: string | null;
+  joining_status: JoiningStatus;
+  joining_status_label: string;
+}
+
+export interface CentreRecruitmentHistoryItem {
+  id: string;
+  title: string;
+  location: string;
+  employment_type: string;
+  status: string;
+  status_label: string;
+  posted_at: string | null;
+  closes_at: string | null;
+  updated_at: string;
+  total_applicants: number;
+  shortlisted_count: number;
+  interviewed_count: number;
+  offered_count: number;
+  hired_count: number;
+  hired_candidates: CentreHiredCandidateSummary[];
 }
 
 export async function getCentreVacancyApplications(
@@ -404,5 +472,73 @@ export async function submitCentreInterviewFeedback(
   return apiRequest<CentreInterviewItem>(`/centre/interviews/${interviewId}/feedback/`, {
     method: 'PATCH',
     body: JSON.stringify(input),
+  });
+}
+
+export async function selectCentreApplication(
+  applicationId: string,
+  input: {
+    selected?: boolean;
+    issue_offer?: boolean;
+    offer_role?: string;
+    offer_compensation?: string;
+    joining_date?: string | null;
+    offer_notes?: string;
+  } = { selected: true }
+): Promise<CentreVacancyApplicationItem> {
+  return apiRequest<CentreVacancyApplicationItem>(
+    `/centre/applications/${applicationId}/select/`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export async function issueCentreOffer(
+  applicationId: string,
+  input: {
+    offer_role?: string;
+    offer_compensation: string;
+    joining_date?: string | null;
+    offer_notes?: string;
+  }
+): Promise<CentreVacancyApplicationItem> {
+  return apiRequest<CentreVacancyApplicationItem>(
+    `/centre/applications/${applicationId}/offer/`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export async function updateCentreOfferStatus(
+  applicationId: string,
+  input: {
+    offer_status?: 'accepted' | 'declined';
+    joining_status?: 'confirmed' | 'joined' | 'did_not_join';
+    joining_date?: string | null;
+    offer_notes?: string;
+  }
+): Promise<CentreVacancyApplicationItem> {
+  return apiRequest<CentreVacancyApplicationItem>(
+    `/centre/applications/${applicationId}/offer/`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export async function getCentreRecruitmentTracking(): Promise<CentreRecruitmentTrackingResponse> {
+  return apiRequest<CentreRecruitmentTrackingResponse>('/centre/recruitment/tracking/', {
+    method: 'GET',
+  });
+}
+
+export async function getCentreRecruitmentHistory(): Promise<CentreRecruitmentHistoryItem[]> {
+  return apiRequest<CentreRecruitmentHistoryItem[]>('/centre/recruitment/history/', {
+    method: 'GET',
   });
 }

@@ -96,6 +96,30 @@ test.describe('Story 10.3: Search Therapists, View Profiles & Download Authorise
       await route.fulfill({ json: [] });
     });
 
+    await page.route('**/api/v1/centre/recruitment/tracking/', async (route) => {
+      await route.fulfill({
+        json: {
+          totals: {
+            submitted: 0,
+            shortlisted: 0,
+            interview_scheduled: 0,
+            selected: 0,
+            offer_issued: 0,
+            offer_accepted: 0,
+            offer_declined: 0,
+            joined: 0,
+            not_selected: 0,
+            total_applicants: 0,
+          },
+          vacancies: [],
+        },
+      });
+    });
+
+    await page.route('**/api/v1/centre/recruitment/history/', async (route) => {
+      await route.fulfill({ json: [] });
+    });
+
     await page.route('**/api/v1/centre/therapists/**', async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith('/shortlist/')) {

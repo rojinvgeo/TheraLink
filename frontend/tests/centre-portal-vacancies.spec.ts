@@ -75,6 +75,30 @@ test.describe('Story 10.2: Centre Vacancy Posting, Editing & Closing', () => {
       await route.fulfill({ json: [] });
     });
 
+    await page.route('**/api/v1/centre/recruitment/tracking/', async (route) => {
+      await route.fulfill({
+        json: {
+          totals: {
+            submitted: 0,
+            shortlisted: 0,
+            interview_scheduled: 0,
+            selected: 0,
+            offer_issued: 0,
+            offer_accepted: 0,
+            offer_declined: 0,
+            joined: 0,
+            not_selected: 0,
+            total_applicants: 0,
+          },
+          vacancies: [],
+        },
+      });
+    });
+
+    await page.route('**/api/v1/centre/recruitment/history/', async (route) => {
+      await route.fulfill({ json: [] });
+    });
+
     await page.route('**/api/v1/centre/vacancies/', async (route) => {
       const method = route.request().method();
       if (method === 'GET') {

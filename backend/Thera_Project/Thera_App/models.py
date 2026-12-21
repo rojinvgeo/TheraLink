@@ -444,6 +444,11 @@ class JobApplication(models.Model):
     offer_status = models.CharField(
         max_length=20, choices=OFFER_STATUS_CHOICES, default='not_issued'
     )
+    offer_role = models.CharField(max_length=255, blank=True)
+    offer_compensation = models.CharField(max_length=150, blank=True)
+    offer_notes = models.TextField(blank=True)
+    offer_issued_at = models.DateTimeField(blank=True, null=True)
+    offer_responded_at = models.DateTimeField(blank=True, null=True)
     joining_status = models.CharField(
         max_length=20, choices=JOINING_STATUS_CHOICES, default='not_confirmed'
     )
