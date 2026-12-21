@@ -23,6 +23,10 @@ import type {
   CRMVacancySummary,
   CRMApplicationItem,
   CRMStage,
+  CRMTargetType,
+  CommunicationChannel,
+  CommunicationLogItem,
+  FollowUpReminderItem,
 } from '../api/admin';
 import {
   getAdminMe,
@@ -36,6 +40,11 @@ import {
   updateAdminCandidateRequest,
   getAdminCRMPipeline,
   updateAdminCRMApplication,
+  getAdminCommunications,
+  createAdminCommunication,
+  getAdminReminders,
+  createAdminReminder,
+  updateAdminReminder,
 } from '../api/admin';
 import type { AdminTab } from '../components/layout/AdminLayout';
 import { Search, Globe, Phone, Mail, Calendar, Building, ExternalLink, Users, FileText, X, UserPlus } from 'lucide-react';
@@ -85,6 +94,17 @@ export default function AdminDashboardPage(): ReactNode {
     joining_status: 'not_confirmed',
     joining_date: '',
   });
+  const [reminders, setReminders] = useState<FollowUpReminderItem[]>([]);
+  const [reminderFilter, setReminderFilter] = useState<'due' | 'upcoming' | 'pending' | 'completed'>('pending');
+  const [crmRecordDrawer, setCrmRecordDrawer] = useState<{
+    target_type: CRMTargetType;
+    target_id: string;
+    target_label: string;
+  } | null>(null);
+  const [recordComms, setRecordComms] = useState<CommunicationLogItem[]>([]);
+  const [recordReminders, setRecordReminders] = useState<FollowUpReminderItem[]>([]);
+  const [commForm, setCommForm] = useState({ channel: 'call' as CommunicationChannel, summary: '' });
+  const [reminderForm, setReminderForm] = useState({ due_at: '', note: '' });
   const [recruiterForm, setRecruiterForm] = useState({ name: '', email: '', phone_number: '', department: 'Recruitment Operations', password: '' });
   const [recruiterFeedback, setRecruiterFeedback] = useState<string | null>(null);
   const [inspectTarget, setInspectTarget] = useState<
@@ -158,6 +178,12 @@ export default function AdminDashboardPage(): ReactNode {
       .catch(err => console.error('Failed to load CRM pipeline:', err));
   };
 
+  const loadReminders = (filter = reminderFilter) => {
+    getAdminReminders(filter)
+      .then(setReminders)
+      .catch(err => console.error('Failed to load reminders:', err));
+  };
+
   useEffect(() => {
     document.title = 'Dashboard | TheraLink Admin';
 
@@ -173,6 +199,7 @@ export default function AdminDashboardPage(): ReactNode {
       loadCandidates('', '');
       loadCandidateRequests();
       loadCRMPipeline('');
+      loadReminders('pending');
       getAdminMe()
         .then((me) => {
           setAdminMe(me);
@@ -399,6 +426,60 @@ export default function AdminDashboardPage(): ReactNode {
         loadCRMPipeline(crmVacancyFilter);
       })
       .catch((err) => console.error('Failed to update CRM application:', err));
+  };
+
+  const openCrmRecordDrawer = (target_type: CRMTargetType, target_id: string, target_label: string) => {
+    setCrmRecordDrawer({ target_type, target_id, target_label });
+    getAdminCommunications(target_type, target_id)
+      .then(setRecordComms)
+      .catch((err) => console.error('Failed to load communications:', err));
+    getAdminReminders('all', target_type, target_id)
+      .then(setRecordReminders)
+      .catch((err) => console.error('Failed to load record reminders:', err));
+  };
+
+  const handleAddComm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!crmRecordDrawer || !commForm.summary.trim()) return;
+    createAdminCommunication({
+      target_type: crmRecordDrawer.target_type,
+      target_id: crmRecordDrawer.target_id,
+      target_label: crmRecordDrawer.target_label,
+      channel: commForm.channel,
+      summary: commForm.summary.trim(),
+    })
+      .then((created) => {
+        setRecordComms((prev) => [created, ...prev]);
+        setCommForm({ channel: 'call', summary: '' });
+      })
+      .catch((err) => console.error('Failed to log communication:', err));
+  };
+
+  const handleAddReminder = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!crmRecordDrawer || !reminderForm.due_at || !reminderForm.note.trim()) return;
+    createAdminReminder({
+      target_type: crmRecordDrawer.target_type,
+      target_id: crmRecordDrawer.target_id,
+      target_label: crmRecordDrawer.target_label,
+      due_at: new Date(reminderForm.due_at).toISOString(),
+      note: reminderForm.note.trim(),
+    })
+      .then((created) => {
+        setRecordReminders((prev) => [created, ...prev]);
+        setReminderForm({ due_at: '', note: '' });
+        loadReminders(reminderFilter);
+      })
+      .catch((err) => console.error('Failed to create reminder:', err));
+  };
+
+  const handleToggleReminderComplete = (rem: FollowUpReminderItem) => {
+    updateAdminReminder(rem.id, { is_completed: !rem.is_completed })
+      .then((updated) => {
+        setRecordReminders((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        loadReminders(reminderFilter);
+      })
+      .catch((err) => console.error('Failed to update reminder:', err));
   };
 
   const activeInquiry = inquiries.find(iq => iq.id === selectedInquiryId) || null;
@@ -850,6 +931,13 @@ export default function AdminDashboardPage(): ReactNode {
                             </button>
                             <button
                               type="button"
+                              onClick={() => openCrmRecordDrawer('centre', String(c.id), c.centre_name)}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0284c7', backgroundColor: '#f0f9ff', color: '#0369a1', cursor: 'pointer' }}
+                            >
+                              Comms
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => handleCentreStatusChange(c.id, 'verified', '')}
                               style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0d9488', backgroundColor: '#f0fdfa', color: '#0f766e', cursor: 'pointer' }}
                             >
@@ -975,15 +1063,24 @@ export default function AdminDashboardPage(): ReactNode {
                         </td>
                         <td style={{ padding: '14px 16px', color: '#334155' }}>{cand.location}</td>
                         <td style={{ padding: '14px 16px' }}>
-                          <select
-                            value={cand.status}
-                            onChange={(e) => handleCandidateStatusChange(cand.id, e.target.value as 'available' | 'placed' | 'unavailable')}
-                            style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem', backgroundColor: '#ffffff' }}
-                          >
-                            <option value="available">Available</option>
-                            <option value="placed">Placed</option>
-                            <option value="unavailable">Unavailable</option>
-                          </select>
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                            <select
+                              value={cand.status}
+                              onChange={(e) => handleCandidateStatusChange(cand.id, e.target.value as 'available' | 'placed' | 'unavailable')}
+                              style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem', backgroundColor: '#ffffff' }}
+                            >
+                              <option value="available">Available</option>
+                              <option value="placed">Placed</option>
+                              <option value="unavailable">Unavailable</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => openCrmRecordDrawer('candidate', String(cand.id), `${cand.first_name} ${cand.last_name}`)}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0284c7', backgroundColor: '#f0f9ff', color: '#0369a1', cursor: 'pointer' }}
+                            >
+                              Comms
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1118,6 +1215,93 @@ export default function AdminDashboardPage(): ReactNode {
             </div>
           </div>
 
+          {/* Follow-Ups Due Widget */}
+          <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#0f172a' }}>Follow-Ups Due</h3>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {(
+                  [
+                    { id: 'pending', label: 'All Pending' },
+                    { id: 'due', label: 'Due / Overdue' },
+                    { id: 'upcoming', label: 'Upcoming' },
+                    { id: 'completed', label: 'Completed' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setReminderFilter(tab.id);
+                      loadReminders(tab.id);
+                    }}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border: reminderFilter === tab.id ? '1px solid #7c3aed' : '1px solid #cbd5e1',
+                      backgroundColor: reminderFilter === tab.id ? '#f5f3ff' : '#ffffff',
+                      color: reminderFilter === tab.id ? '#6d28d9' : '#475569',
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {reminders.length === 0 ? (
+              <div style={{ fontSize: '0.85rem', color: '#64748b' }}>No follow-up reminders in this view.</div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '10px' }}>
+                {reminders.map((rem) => (
+                  <div
+                    key={rem.id}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: rem.is_overdue ? '1px solid #fca5a5' : '1px solid #e2e8f0',
+                      backgroundColor: rem.is_overdue ? '#fef2f2' : '#f8fafc',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '10px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#0f172a' }}>
+                        {rem.target_label || `${rem.target_type} #${rem.target_id}`}
+                        {rem.is_overdue ? <span style={{ marginLeft: '6px', fontSize: '0.7rem', color: '#b91c1c' }}>OVERDUE</span> : null}
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: '#334155' }}>{rem.note}</div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                        Due: {new Date(rem.due_at).toLocaleString()}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleReminderComplete(rem)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        border: '1px solid #0d9488',
+                        backgroundColor: '#f0fdfa',
+                        color: '#0f766e',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {rem.is_completed ? 'Reopen' : 'Mark Complete'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {crmSubView === 'vacancies' ? (
             <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid var(--color-border-base, #e2e8f0)', overflow: 'hidden' }}>
               <div style={{ overflowX: 'auto' }}>
@@ -1232,13 +1416,22 @@ export default function AdminDashboardPage(): ReactNode {
                             {app.joining_date ? (
                               <div style={{ fontSize: '0.72rem', color: '#0f766e', fontWeight: 600 }}>Joining: {app.joining_date}</div>
                             ) : null}
-                            <button
-                              type="button"
-                              onClick={() => openCrmModal(app)}
-                              style={{ marginTop: '6px', padding: '4px 8px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #7c3aed', backgroundColor: '#f5f3ff', color: '#6d28d9', cursor: 'pointer', alignSelf: 'flex-start' }}
-                            >
-                              Manage Stage
-                            </button>
+                            <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                onClick={() => openCrmModal(app)}
+                                style={{ padding: '4px 8px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #7c3aed', backgroundColor: '#f5f3ff', color: '#6d28d9', cursor: 'pointer' }}
+                              >
+                                Manage Stage
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openCrmRecordDrawer('therapist', String(app.therapist), app.therapist_name)}
+                                style={{ padding: '4px 8px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0284c7', backgroundColor: '#f0f9ff', color: '#0369a1', cursor: 'pointer' }}
+                              >
+                                Comms
+                              </button>
+                            </div>
                           </div>
                         ))
                       )}
@@ -1476,6 +1669,89 @@ export default function AdminDashboardPage(): ReactNode {
         </div>
       ) : null}
 
+      {crmRecordDrawer ? (
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)', display: 'flex', justifyContent: 'flex-end', zIndex: 55 }}>
+          <div style={{ backgroundColor: '#ffffff', width: '100%', maxWidth: '480px', height: '100%', padding: '24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '18px', boxShadow: 'var(--shadow-lg)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#0f172a' }}>
+                  {crmRecordDrawer.target_label}
+                </h3>
+                <div style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'capitalize' }}>
+                  {crmRecordDrawer.target_type} • Communication &amp; Reminders
+                </div>
+              </div>
+              <button type="button" aria-label="Close CRM drawer" onClick={() => setCrmRecordDrawer(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddComm} style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#334155' }}>Log Communication</div>
+              <select value={commForm.channel} onChange={(e) => setCommForm((f) => ({ ...f, channel: e.target.value as CommunicationChannel }))} style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem', backgroundColor: '#ffffff' }}>
+                <option value="call">Call</option>
+                <option value="email">Email</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="meeting">Meeting</option>
+              </select>
+              <textarea required rows={2} placeholder="Summary of conversation..." value={commForm.summary} onChange={(e) => setCommForm((f) => ({ ...f, summary: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+              <button type="submit" style={{ alignSelf: 'flex-start', padding: '7px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#7c3aed', color: '#ffffff', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer' }}>
+                Save Note
+              </button>
+            </form>
+
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0f172a', marginBottom: '8px' }}>Communication History</div>
+              {recordComms.length === 0 ? (
+                <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>No communications logged yet.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {recordComms.map((c) => (
+                    <div key={c.id} style={{ padding: '10px', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '0.82rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                        <span style={{ textTransform: 'uppercase' }}>{c.channel}</span>
+                        <span style={{ fontWeight: 400, color: '#64748b' }}>{c.author_name} • {new Date(c.created_at).toLocaleString()}</span>
+                      </div>
+                      <div style={{ color: '#0f172a' }}>{c.summary}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleAddReminder} style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#334155' }}>Set Follow-Up Reminder</div>
+              <input required type="datetime-local" value={reminderForm.due_at} onChange={(e) => setReminderForm((f) => ({ ...f, due_at: e.target.value }))} style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem', backgroundColor: '#ffffff' }} />
+              <input required type="text" placeholder="Reminder note..." value={reminderForm.note} onChange={(e) => setReminderForm((f) => ({ ...f, note: e.target.value }))} style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem', backgroundColor: '#ffffff' }} />
+              <button type="submit" style={{ alignSelf: 'flex-start', padding: '7px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#0284c7', color: '#ffffff', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer' }}>
+                Add Reminder
+              </button>
+            </form>
+
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0f172a', marginBottom: '8px' }}>Record Reminders</div>
+              {recordReminders.length === 0 ? (
+                <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>No reminders for this record.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {recordReminders.map((rem) => (
+                    <div key={rem.id} style={{ padding: '10px', borderRadius: '8px', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '0.82rem' }}>
+                      <div>
+                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{rem.note}</div>
+                        <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Due: {new Date(rem.due_at).toLocaleString()}</div>
+                      </div>
+                      <button type="button" onClick={() => handleToggleReminderComplete(rem)} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #0d9488', backgroundColor: '#f0fdfa', color: '#0f766e', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer' }}>
+                        {rem.is_completed ? 'Reopen' : 'Complete'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {editingCrmApp ? (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
           <form
@@ -1608,6 +1884,93 @@ export default function AdminDashboardPage(): ReactNode {
                 Confirm Reject
               </button>
             </div>
+          </div>
+
+          {/* Follow-Ups Due Widget */}
+          <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#0f172a' }}>Follow-Ups Due</h3>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {(
+                  [
+                    { id: 'pending', label: 'All Pending' },
+                    { id: 'due', label: 'Due / Overdue' },
+                    { id: 'upcoming', label: 'Upcoming' },
+                    { id: 'completed', label: 'Completed' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setReminderFilter(tab.id);
+                      loadReminders(tab.id);
+                    }}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border: reminderFilter === tab.id ? '1px solid #7c3aed' : '1px solid #cbd5e1',
+                      backgroundColor: reminderFilter === tab.id ? '#f5f3ff' : '#ffffff',
+                      color: reminderFilter === tab.id ? '#6d28d9' : '#475569',
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {reminders.length === 0 ? (
+              <div style={{ fontSize: '0.85rem', color: '#64748b' }}>No follow-up reminders in this view.</div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '10px' }}>
+                {reminders.map((rem) => (
+                  <div
+                    key={rem.id}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: rem.is_overdue ? '1px solid #fca5a5' : '1px solid #e2e8f0',
+                      backgroundColor: rem.is_overdue ? '#fef2f2' : '#f8fafc',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '10px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#0f172a' }}>
+                        {rem.target_label || `${rem.target_type} #${rem.target_id}`}
+                        {rem.is_overdue ? <span style={{ marginLeft: '6px', fontSize: '0.7rem', color: '#b91c1c' }}>OVERDUE</span> : null}
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: '#334155' }}>{rem.note}</div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                        Due: {new Date(rem.due_at).toLocaleString()}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleReminderComplete(rem)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        border: '1px solid #0d9488',
+                        backgroundColor: '#f0fdfa',
+                        color: '#0f766e',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {rem.is_completed ? 'Reopen' : 'Mark Complete'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       ) : null}

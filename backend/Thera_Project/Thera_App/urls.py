@@ -58,6 +58,8 @@ from .views import (
     AdminCandidateRequestViewSet,
     AdminCRMPipelineView,
     AdminCRMApplicationUpdateView,
+    AdminCommunicationLogViewSet,
+    AdminFollowUpReminderViewSet,
     CentreVacancyViewSet,
     CentreTherapistListView,
     CentreTherapistDetailView,
@@ -95,6 +97,8 @@ router.register('admin/inquiries', AdminInquiryViewSet, basename='admin-inquiry'
 router.register('admin/vacancies', AdminVacancyViewSet, basename='admin-vacancy')
 router.register('admin/candidates', AdminCandidateViewSet, basename='admin-candidate')
 router.register('admin/candidate-requests', AdminCandidateRequestViewSet, basename='admin-candidate-request')
+router.register('admin/crm/communications', AdminCommunicationLogViewSet, basename='admin-crm-communication')
+router.register('admin/crm/reminders', AdminFollowUpReminderViewSet, basename='admin-crm-reminder')
 router.register('centre/vacancies', CentreVacancyViewSet, basename='centre-vacancy')
 
 urlpatterns = [

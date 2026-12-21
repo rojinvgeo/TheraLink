@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder
 
 class VacancySerializer(serializers.ModelSerializer):
     centre_name = serializers.SerializerMethodField()
@@ -1637,6 +1637,46 @@ class AdminCRMApplicationSerializer(serializers.ModelSerializer):
             'outcome': interview.outcome,
             'feedback': interview.feedback,
         }
+
+
+class CommunicationLogSerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CommunicationLog
+        fields = [
+            'id', 'author', 'author_name', 'target_type', 'target_id',
+            'target_label', 'channel', 'summary', 'created_at',
+        ]
+        read_only_fields = ['id', 'author', 'author_name', 'created_at']
+
+    def get_author_name(self, obj):
+        if not obj.author:
+            return 'System'
+        return f"{obj.author.first_name} {obj.author.last_name}".strip() or obj.author.email or obj.author.username
+
+
+class FollowUpReminderSerializer(serializers.ModelSerializer):
+    owner_name = serializers.SerializerMethodField()
+    is_overdue = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FollowUpReminder
+        fields = [
+            'id', 'owner', 'owner_name', 'target_type', 'target_id',
+            'target_label', 'due_at', 'note', 'is_completed',
+            'completed_at', 'is_overdue', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'owner', 'owner_name', 'completed_at', 'is_overdue', 'created_at', 'updated_at']
+
+    def get_owner_name(self, obj):
+        if not obj.owner:
+            return 'System'
+        return f"{obj.owner.first_name} {obj.owner.last_name}".strip() or obj.owner.email or obj.owner.username
+
+    def get_is_overdue(self, obj):
+        from django.utils import timezone
+        return bool(not obj.is_completed and obj.due_at and obj.due_at < timezone.now())
 
 
 

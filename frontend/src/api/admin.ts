@@ -245,3 +245,94 @@ export async function updateAdminCRMApplication(
     body: JSON.stringify(updates),
   });
 }
+
+export type CRMTargetType = 'candidate' | 'therapist' | 'centre' | 'inquiry';
+export type CommunicationChannel = 'call' | 'email' | 'whatsapp' | 'meeting';
+
+export interface CommunicationLogItem {
+  id: string;
+  author: number | null;
+  author_name: string;
+  target_type: CRMTargetType;
+  target_id: string;
+  target_label: string;
+  channel: CommunicationChannel;
+  summary: string;
+  created_at: string;
+}
+
+export interface FollowUpReminderItem {
+  id: string;
+  owner: number | null;
+  owner_name: string;
+  target_type: CRMTargetType;
+  target_id: string;
+  target_label: string;
+  due_at: string;
+  note: string;
+  is_completed: boolean;
+  completed_at: string | null;
+  is_overdue: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getAdminCommunications(
+  targetType?: CRMTargetType,
+  targetId?: string
+): Promise<CommunicationLogItem[]> {
+  const params = new URLSearchParams();
+  if (targetType) params.set('target_type', targetType);
+  if (targetId) params.set('target_id', targetId);
+  const qs = params.toString();
+  return apiRequest<CommunicationLogItem[]>(`/admin/crm/communications/${qs ? `?${qs}` : ''}`, { method: 'GET' });
+}
+
+export async function createAdminCommunication(input: {
+  target_type: CRMTargetType;
+  target_id: string;
+  target_label?: string;
+  channel: CommunicationChannel;
+  summary: string;
+}): Promise<CommunicationLogItem> {
+  return apiRequest<CommunicationLogItem>('/admin/crm/communications/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getAdminReminders(
+  filter: 'due' | 'overdue' | 'upcoming' | 'completed' | 'pending' | 'all' = 'pending',
+  targetType?: CRMTargetType,
+  targetId?: string
+): Promise<FollowUpReminderItem[]> {
+  const params = new URLSearchParams();
+  if (filter !== 'all') params.set('filter', filter);
+  if (targetType) params.set('target_type', targetType);
+  if (targetId) params.set('target_id', targetId);
+  const qs = params.toString();
+  return apiRequest<FollowUpReminderItem[]>(`/admin/crm/reminders/${qs ? `?${qs}` : ''}`, { method: 'GET' });
+}
+
+export async function createAdminReminder(input: {
+  target_type: CRMTargetType;
+  target_id: string;
+  target_label?: string;
+  due_at: string;
+  note: string;
+}): Promise<FollowUpReminderItem> {
+  return apiRequest<FollowUpReminderItem>('/admin/crm/reminders/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminReminder(
+  id: string,
+  updates: Partial<{ is_completed: boolean; due_at: string; note: string }>
+): Promise<FollowUpReminderItem> {
+  return apiRequest<FollowUpReminderItem>(`/admin/crm/reminders/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}

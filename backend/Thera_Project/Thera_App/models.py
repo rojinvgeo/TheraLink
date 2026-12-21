@@ -989,6 +989,70 @@ class AdminActivityLog(models.Model):
         return f"{actor_name}: {self.action} {self.target_type} ({self.target_label})"
 
 
+class CommunicationLog(models.Model):
+    TARGET_TYPE_CHOICES = [
+        ('candidate', 'Candidate'),
+        ('therapist', 'Therapist'),
+        ('centre', 'Centre'),
+        ('inquiry', 'Inquiry'),
+    ]
+    CHANNEL_CHOICES = [
+        ('call', 'Call'),
+        ('email', 'Email'),
+        ('whatsapp', 'WhatsApp'),
+        ('meeting', 'Meeting'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    author = models.ForeignKey(
+        'auth.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='communication_logs',
+    )
+    target_type = models.CharField(max_length=20, choices=TARGET_TYPE_CHOICES)
+    target_id = models.CharField(max_length=64)
+    target_label = models.CharField(max_length=255, blank=True, default='')
+    channel = models.CharField(max_length=20, choices=CHANNEL_CHOICES, default='call')
+    summary = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.channel} -> {self.target_type}:{self.target_id}"
+
+
+class FollowUpReminder(models.Model):
+    TARGET_TYPE_CHOICES = CommunicationLog.TARGET_TYPE_CHOICES
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(
+        'auth.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='followup_reminders',
+    )
+    target_type = models.CharField(max_length=20, choices=TARGET_TYPE_CHOICES)
+    target_id = models.CharField(max_length=64)
+    target_label = models.CharField(max_length=255, blank=True, default='')
+    due_at = models.DateTimeField()
+    note = models.TextField()
+    is_completed = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['is_completed', 'due_at']
+
+    def __str__(self):
+        return f"Reminder ({self.target_type}:{self.target_id}) @ {self.due_at}"
+
+
 
 
 

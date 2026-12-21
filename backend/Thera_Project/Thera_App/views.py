@@ -17,7 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre, IsSuperUser
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer, PartnerAdminVerifySerializer,
@@ -48,6 +48,8 @@ from .serializers import (
     InternalRecruiterSerializer,
     AdminActivityLogSerializer,
     AdminCRMApplicationSerializer,
+    CommunicationLogSerializer,
+    FollowUpReminderSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -2820,6 +2822,85 @@ class AdminCRMApplicationUpdateView(APIView):
             f'Offer: {application.offer_status}, Joining: {application.joining_status}',
         )
         return Response(AdminCRMApplicationSerializer(application).data, status=status.HTTP_200_OK)
+
+
+class AdminCommunicationLogViewSet(viewsets.ModelViewSet):
+    serializer_class = CommunicationLogSerializer
+    permission_classes = [IsAdminUser]
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+
+    def get_queryset(self):
+        qs = CommunicationLog.objects.select_related('author').order_by('-created_at')
+        target_type = (self.request.query_params.get('target_type') or '').strip()
+        target_id = (self.request.query_params.get('target_id') or '').strip()
+        if target_type:
+            qs = qs.filter(target_type=target_type)
+        if target_id:
+            qs = qs.filter(target_id=target_id)
+        return qs
+
+    def perform_create(self, serializer):
+        log = serializer.save(author=self.request.user)
+        log_admin_action(
+            self.request.user,
+            f'crm_comm_{log.channel}',
+            log.target_type,
+            log.target_id,
+            log.target_label or log.target_id,
+            log.summary[:200],
+        )
+
+
+class AdminFollowUpReminderViewSet(viewsets.ModelViewSet):
+    serializer_class = FollowUpReminderSerializer
+    permission_classes = [IsAdminUser]
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+
+    def get_queryset(self):
+        qs = FollowUpReminder.objects.select_related('owner').order_by('is_completed', 'due_at')
+        target_type = (self.request.query_params.get('target_type') or '').strip()
+        target_id = (self.request.query_params.get('target_id') or '').strip()
+        filter_mode = (self.request.query_params.get('filter') or '').strip().lower()
+        now = timezone.now()
+
+        if target_type:
+            qs = qs.filter(target_type=target_type)
+        if target_id:
+            qs = qs.filter(target_id=target_id)
+
+        if filter_mode == 'overdue':
+            qs = qs.filter(is_completed=False, due_at__lt=now)
+        elif filter_mode == 'due':
+            qs = qs.filter(is_completed=False, due_at__lte=now)
+        elif filter_mode == 'upcoming':
+            qs = qs.filter(is_completed=False, due_at__gte=now)
+        elif filter_mode == 'completed':
+            qs = qs.filter(is_completed=True)
+        elif filter_mode == 'pending':
+            qs = qs.filter(is_completed=False)
+
+        return qs
+
+    def perform_create(self, serializer):
+        reminder = serializer.save(owner=self.request.user)
+        log_admin_action(
+            self.request.user,
+            'crm_reminder_created',
+            reminder.target_type,
+            reminder.target_id,
+            reminder.target_label or reminder.target_id,
+            reminder.note[:200],
+        )
+
+    def perform_update(self, serializer):
+        was_completed = serializer.instance.is_completed
+        reminder = serializer.save()
+        if not was_completed and reminder.is_completed:
+            reminder.completed_at = timezone.now()
+            reminder.save(update_fields=['completed_at'])
+        elif was_completed and not reminder.is_completed:
+            reminder.completed_at = None
+            reminder.save(update_fields=['completed_at'])
 
 
 

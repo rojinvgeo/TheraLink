@@ -87,6 +87,18 @@ test.describe('Admin Dashboard Partners Tab Flow', () => {
     await page.click('button:has-text("Application Pipeline")');
     await expect(page.locator('text=New / Applied')).toBeVisible();
 
+    // 9.7 Story 12.4: Follow-Ups Due widget & Comms/Reminders drawer
+    await expect(page.locator('h3:has-text("Follow-Ups Due")')).toBeVisible();
+    await page.click('button:has-text("Candidate DB")');
+    const commsBtn = page.locator('button:has-text("Comms")').first();
+    await expect(commsBtn).toBeVisible();
+    await commsBtn.click();
+    await expect(page.locator('text=Communication History')).toBeVisible();
+    await page.fill('textarea[placeholder="Summary of conversation..."]', 'Playwright test call summary');
+    await page.click('button:has-text("Save Note")');
+    await expect(page.locator('text=Playwright test call summary')).toBeVisible({ timeout: 10000 });
+    await page.click('button[aria-label="Close CRM drawer"]');
+
     // 10. Superuser Internal Recruiters tab
     const recruitersTab = page.locator('button:has-text("Internal Recruiters")');
     if (await recruitersTab.isVisible()) {

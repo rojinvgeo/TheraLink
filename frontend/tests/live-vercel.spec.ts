@@ -119,6 +119,30 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
         if (url.includes('/admin/me/')) {
           return route.fulfill({ json: { id: 1, username: 'admin', email: 'admin@theralink.in', name: 'Admin', is_staff: true, is_superuser: true } });
         }
+        if (url.includes('/admin/crm/reminders/')) {
+          return route.fulfill({
+            json: [
+              {
+                id: 'rem-1',
+                owner: 1,
+                owner_name: 'Admin',
+                target_type: 'therapist',
+                target_id: '1',
+                target_label: 'Neha Verma',
+                due_at: '2026-12-20T10:00:00Z',
+                note: 'Follow up on RCI certificate',
+                is_completed: false,
+                completed_at: null,
+                is_overdue: true,
+                created_at: '2026-12-19T10:00:00Z',
+                updated_at: '2026-12-19T10:00:00Z',
+              },
+            ],
+          });
+        }
+        if (url.includes('/admin/crm/communications/')) {
+          return route.fulfill({ json: [] });
+        }
         if (url.includes('/admin/crm/pipeline/')) {
           return route.fulfill({
             json: {
@@ -177,6 +201,7 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
 
     await page.click('button:has-text("Recruitment CRM")');
     await expect(page.locator('h2:has-text("Recruitment CRM Pipeline")')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('h3:has-text("Follow-Ups Due")')).toBeVisible();
     await expect(page.locator('text=New / Applied')).toBeVisible();
 
     await page.click('button:has-text("Vacancy Pipeline")');

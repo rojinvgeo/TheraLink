@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile, Interview, TherapistReferral, InternalRecruiterProfile, AdminActivityLog, Candidate, CandidateRequest
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile, Interview, TherapistReferral, InternalRecruiterProfile, AdminActivityLog, Candidate, CandidateRequest, CommunicationLog, FollowUpReminder
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -3222,6 +3222,101 @@ class AdminStory123Tests(APITestCase):
         self.referral.refresh_from_db()
         self.assertEqual(self.referral.status, 'placed')
         self.assertTrue(AdminActivityLog.objects.filter(action='crm_application_joined').exists())
+
+
+class AdminStory124Tests(APITestCase):
+    def setUp(self):
+        self.recruiter = User.objects.create_user(
+            username='recruiter124',
+            email='recruiter124@theralink.in',
+            password='Password123!',
+            first_name='Riya',
+            last_name='Sharma',
+            is_staff=True,
+        )
+        self.candidate = Candidate.objects.create(
+            first_name='Anil',
+            last_name='Menon',
+            email='anil124@example.com',
+            phone_number='+91 9811122244',
+            job_role='Occupational Therapist',
+            location='Kochi',
+            experience_years=2,
+            skills='Pediatric OT',
+        )
+
+    def test_communication_logs_and_reminder_filtering(self):
+        from datetime import timedelta
+        self.client.force_authenticate(user=self.recruiter)
+
+        comm_url = reverse('admin-crm-communication-list')
+        c_resp = self.client.post(
+            comm_url,
+            {
+                'target_type': 'candidate',
+                'target_id': str(self.candidate.id),
+                'target_label': 'Anil Menon',
+                'channel': 'whatsapp',
+                'summary': 'Shared Kochi CDC vacancy details',
+            },
+            format='json',
+        )
+        self.assertEqual(c_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(c_resp.data['author_name'], 'Riya Sharma')
+
+        list_comm = self.client.get(comm_url, {'target_type': 'candidate', 'target_id': str(self.candidate.id)})
+        self.assertEqual(list_comm.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_comm.data), 1)
+
+        rem_url = reverse('admin-crm-reminder-list')
+        now = timezone.now()
+        overdue_resp = self.client.post(
+            rem_url,
+            {
+                'target_type': 'candidate',
+                'target_id': str(self.candidate.id),
+                'target_label': 'Anil Menon',
+                'due_at': (now - timedelta(hours=3)).isoformat(),
+                'note': 'Overdue call back',
+            },
+            format='json',
+        )
+        self.assertEqual(overdue_resp.status_code, status.HTTP_201_CREATED)
+        overdue_id = overdue_resp.data['id']
+
+        upcoming_resp = self.client.post(
+            rem_url,
+            {
+                'target_type': 'candidate',
+                'target_id': str(self.candidate.id),
+                'target_label': 'Anil Menon',
+                'due_at': (now + timedelta(days=2)).isoformat(),
+                'note': 'Upcoming follow-up',
+            },
+            format='json',
+        )
+        self.assertEqual(upcoming_resp.status_code, status.HTTP_201_CREATED)
+
+        # Filter overdue
+        ov_list = self.client.get(rem_url, {'filter': 'overdue'})
+        self.assertTrue(any(r['id'] == overdue_id and r['is_overdue'] for r in ov_list.data))
+
+        # Filter upcoming
+        up_list = self.client.get(rem_url, {'filter': 'upcoming'})
+        self.assertFalse(any(r['id'] == overdue_id for r in up_list.data))
+        self.assertTrue(any(r['note'] == 'Upcoming follow-up' for r in up_list.data))
+
+        # Mark overdue complete -> moves to completed filter
+        patch_resp = self.client.patch(
+            reverse('admin-crm-reminder-detail', args=[overdue_id]),
+            {'is_completed': True},
+            format='json',
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(patch_resp.data['is_completed'])
+
+        comp_list = self.client.get(rem_url, {'filter': 'completed'})
+        self.assertTrue(any(r['id'] == overdue_id for r in comp_list.data))
 
 
 
