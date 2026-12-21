@@ -53,6 +53,9 @@ from .views import (
     AdminRecruiterListCreateView,
     AdminRecruiterDetailView,
     AdminActivityLogListView,
+    AdminVacancyReviewView,
+    AdminCandidateViewSet,
+    AdminCandidateRequestViewSet,
     CentreVacancyViewSet,
     CentreTherapistListView,
     CentreTherapistDetailView,
@@ -88,6 +91,8 @@ from .views import (
 router = DefaultRouter()
 router.register('admin/inquiries', AdminInquiryViewSet, basename='admin-inquiry')
 router.register('admin/vacancies', AdminVacancyViewSet, basename='admin-vacancy')
+router.register('admin/candidates', AdminCandidateViewSet, basename='admin-candidate')
+router.register('admin/candidate-requests', AdminCandidateRequestViewSet, basename='admin-candidate-request')
 router.register('centre/vacancies', CentreVacancyViewSet, basename='centre-vacancy')
 
 urlpatterns = [
@@ -170,6 +175,7 @@ urlpatterns = [
     path('admin/recruiters/', AdminRecruiterListCreateView.as_view(), name='admin-recruiter-list'),
     path('admin/recruiters/<uuid:pk>/', AdminRecruiterDetailView.as_view(), name='admin-recruiter-detail'),
     path('admin/activity-logs/', AdminActivityLogListView.as_view(), name='admin-activity-logs'),
+    path('admin/vacancies/<uuid:pk>/review/', AdminVacancyReviewView.as_view(), name='admin-vacancy-review'),
     path('', include(router.urls)),
 ]
 

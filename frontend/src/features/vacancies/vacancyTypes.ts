@@ -15,6 +15,8 @@ export interface Vacancy {
   postedAt?: string;
   createdAt?: string;
   status?: 'draft' | 'active' | 'closed' | 'archived';
+  approvalStatus?: 'pending' | 'approved' | 'changes_requested' | 'rejected';
+  approvalNotes?: string;
 }
 
 export interface VacancyQueryParams {

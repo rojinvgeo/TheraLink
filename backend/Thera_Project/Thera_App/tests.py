@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile, Interview, TherapistReferral, InternalRecruiterProfile, AdminActivityLog
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile, Interview, TherapistReferral, InternalRecruiterProfile, AdminActivityLog, Candidate, CandidateRequest
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -2975,6 +2975,141 @@ class AdminStory121Tests(APITestCase):
 
         self.assertTrue(AdminActivityLog.objects.filter(action='recruiter_created').exists())
         self.assertTrue(AdminActivityLog.objects.filter(action='recruiter_updated').exists())
+
+
+class AdminStory122Tests(APITestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username='admin122',
+            email='admin122@theralink.in',
+            password='Password123!',
+            is_staff=True,
+        )
+        self.centre_user = User.objects.create_user(
+            username='centre122@example.com',
+            email='centre122@example.com',
+            password='Password123!',
+        )
+        self.centre = CentreProfile.objects.create(
+            user=self.centre_user,
+            centre_name='Horizon CDC',
+            contact_person='Dr. Sen',
+            phone_number='+91 9811122233',
+            location='Pune',
+            verification_status='verified',
+            is_verified=True,
+        )
+        self.vacancy = Vacancy.objects.create(
+            centre=self.centre,
+            title='Pending Speech Role',
+            slug='pending-speech-role-122',
+            status='draft',
+            approval_status='pending',
+            summary='Needs admin approval before publishing.',
+        )
+        self.partner_user = User.objects.create_user(
+            username='partner122@example.com',
+            email='partner122@example.com',
+            password='Password123!',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.partner_user,
+            phone_number='+91 9822233344',
+            company_name='TheraConnect',
+            country='India',
+        )
+        self.candidate = Candidate.objects.create(
+            first_name='Meera',
+            last_name='K',
+            email='meera122@example.com',
+            phone_number='+91 9833344455',
+            job_role='Occupational Therapist',
+            location='Pune',
+            experience_years=3,
+            skills='Sensory Integration, Pediatric OT',
+        )
+        self.cand_request = CandidateRequest.objects.create(
+            partner=self.partner,
+            candidate=self.candidate,
+            status='pending',
+        )
+
+    def test_vacancy_approval_flow_and_public_visibility(self):
+        # Pending vacancy is not public
+        public_before = self.client.get(reverse('vacancy-list'))
+        self.assertFalse(any(v['id'] == str(self.vacancy.id) for v in public_before.data))
+
+        self.client.force_authenticate(user=self.admin_user)
+        review_url = reverse('admin-vacancy-review', args=[self.vacancy.id])
+
+        # Request edits
+        edits_resp = self.client.post(
+            review_url,
+            {'action': 'request_edits', 'notes': 'Add salary range'},
+            format='json',
+        )
+        self.assertEqual(edits_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(edits_resp.data['approval_status'], 'changes_requested')
+        self.assertEqual(edits_resp.data['approval_notes'], 'Add salary range')
+
+        # Approve -> becomes active & public
+        approve_resp = self.client.post(
+            review_url,
+            {'action': 'approve', 'notes': 'Looks good'},
+            format='json',
+        )
+        self.assertEqual(approve_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(approve_resp.data['approval_status'], 'approved')
+        self.assertEqual(approve_resp.data['status'], 'active')
+
+        self.client.force_authenticate(user=None)
+        public_after = self.client.get(reverse('vacancy-list'))
+        self.assertTrue(any(v['id'] == str(self.vacancy.id) for v in public_after.data))
+
+    def test_candidate_db_and_candidate_request_transitions(self):
+        self.client.force_authenticate(user=self.admin_user)
+
+        # Create candidate via admin API
+        create_resp = self.client.post(
+            reverse('admin-candidate-list'),
+            {
+                'first_name': 'Rohan',
+                'last_name': 'Das',
+                'email': 'rohan122@example.com',
+                'phone_number': '+91 9844455566',
+                'job_role': 'Speech Therapist',
+                'location': 'Bengaluru',
+                'experience_years': 4,
+                'skills': 'AAC, Stuttering',
+            },
+            format='json',
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+
+        # Search candidates
+        search_resp = self.client.get(reverse('admin-candidate-list'), {'q': 'rohan122@example.com'})
+        self.assertEqual(search_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(search_resp.data), 1)
+
+        # Approve CandidateRequest with coordination notes
+        req_url = reverse('admin-candidate-request-detail', args=[self.cand_request.id])
+        patch_resp = self.client.patch(
+            req_url,
+            {'status': 'approved', 'request_notes': 'Intro call scheduled for Friday'},
+            format='json',
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_resp.data['status'], 'approved')
+        self.assertEqual(patch_resp.data['request_notes'], 'Intro call scheduled for Friday')
+
+        # Edit Centre Database record
+        centre_resp = self.client.patch(
+            reverse('admin-centre-verify', args=[self.centre.id]),
+            {'location': 'Mumbai'},
+            format='json',
+        )
+        self.assertEqual(centre_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(centre_resp.data['location'], 'Mumbai')
 
 
 

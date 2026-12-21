@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, SavedJob, JobApplication, JobAlertPreference, CentreProfile
+from .models import Inquiry, Vacancy, PartnerProfile, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, SavedJob, JobApplication, JobAlertPreference, CentreProfile, Candidate, CandidateRequest
 
 class PartnerProfileInline(admin.StackedInline):
     model = PartnerProfile
@@ -141,6 +141,22 @@ class CentreProfileAdmin(admin.ModelAdmin):
     list_filter = ('verification_status', 'is_verified', 'created_at')
     list_editable = ('verification_status',)
     search_fields = ('centre_name', 'user__email', 'location', 'phone_number')
+
+
+@admin.register(Candidate)
+class CandidateAdmin(admin.ModelAdmin):
+    list_display = ('first_name', 'last_name', 'email', 'job_role', 'location', 'experience_years', 'status', 'created_at')
+    list_filter = ('status', 'location', 'created_at')
+    list_editable = ('status',)
+    search_fields = ('first_name', 'last_name', 'email', 'job_role', 'skills', 'location')
+
+
+@admin.register(CandidateRequest)
+class CandidateRequestAdmin(admin.ModelAdmin):
+    list_display = ('partner', 'candidate', 'status', 'created_at', 'updated_at')
+    list_filter = ('status', 'created_at')
+    list_editable = ('status',)
+    search_fields = ('partner__company_name', 'candidate__first_name', 'candidate__last_name', 'candidate__email', 'notes')
 
 
 

@@ -152,7 +152,15 @@ export async function getAdminCentres(): Promise<CentreAdminItem[]> {
 
 export async function updateAdminCentreVerification(
   id: number,
-  updates: { verification_status: CentreVerificationStatus; verification_notes?: string }
+  updates: Partial<{
+    verification_status: CentreVerificationStatus;
+    verification_notes: string;
+    centre_name: string;
+    contact_person: string;
+    phone_number: string;
+    location: string;
+    specialties: string;
+  }>
 ): Promise<CentreAdminItem> {
   return apiRequest<CentreAdminItem>(`/admin/centres/${id}/`, {
     method: 'PATCH',

@@ -8,15 +8,18 @@ interface VacanciesAdminPanelProps {
   vacancies: Vacancy[];
   onCreateVacancy: (input: Omit<Vacancy, 'id' | 'postedAt'>) => void;
   onUpdateVacancy: (id: string, updates: Partial<Vacancy>) => void;
+  onReviewVacancy?: (id: string, action: 'approve' | 'request_edits' | 'reject', notes?: string) => void;
 }
 
 export function VacanciesAdminPanel({
   vacancies,
   onCreateVacancy,
-  onUpdateVacancy
+  onUpdateVacancy,
+  onReviewVacancy
 }: VacanciesAdminPanelProps): ReactNode {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVacancy, setEditingVacancy] = useState<Vacancy | null>(null);
+  const [approvalFilter, setApprovalFilter] = useState<'all' | 'pending' | 'changes_requested' | 'rejected'>('all');
 
   // Form states
   const [title, setTitle] = useState('');
@@ -217,8 +220,38 @@ export function VacanciesAdminPanel({
         </Button>
       </div>
 
+      {/* 1.5 Approval Queue Filter */}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        {(
+          [
+            { id: 'all', label: `All (${vacancies.length})` },
+            { id: 'pending', label: `Pending Approval (${vacancies.filter((v) => v.approvalStatus === 'pending').length})` },
+            { id: 'changes_requested', label: `Changes Requested (${vacancies.filter((v) => v.approvalStatus === 'changes_requested').length})` },
+            { id: 'rejected', label: `Rejected (${vacancies.filter((v) => v.approvalStatus === 'rejected').length})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setApprovalFilter(tab.id)}
+            style={{
+              padding: '6px 12px',
+              borderRadius: '8px',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              border: approvalFilter === tab.id ? '1px solid #7c3aed' : '1px solid #e2e8f0',
+              backgroundColor: approvalFilter === tab.id ? '#f5f3ff' : '#ffffff',
+              color: approvalFilter === tab.id ? '#6d28d9' : '#475569',
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* 2. Admin Cards Grid */}
-      {vacancies.length === 0 ? (
+      {vacancies.filter((v) => approvalFilter === 'all' || v.approvalStatus === approvalFilter).length === 0 ? (
         <Card style={{
           display: 'flex',
           flexDirection: 'column',
@@ -241,7 +274,9 @@ export function VacanciesAdminPanel({
           gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
           gap: 'var(--space-6)',
         }}>
-          {vacancies.map((vacancy) => (
+          {vacancies
+            .filter((v) => approvalFilter === 'all' || v.approvalStatus === approvalFilter)
+            .map((vacancy) => (
             <Card
               key={vacancy.id}
               style={{
@@ -312,8 +347,38 @@ export function VacanciesAdminPanel({
                 borderTop: '1px solid var(--color-border-base, #e2e8f0)',
                 paddingTop: 'var(--space-4)',
                 display: 'flex',
-                justifyContent: 'flex-end',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '8px',
+                flexWrap: 'wrap',
               }}>
+                {onReviewVacancy ? (
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {vacancy.approvalStatus !== 'approved' ? (
+                      <button
+                        type="button"
+                        onClick={() => onReviewVacancy(vacancy.id, 'approve', '')}
+                        style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0d9488', backgroundColor: '#f0fdfa', color: '#0f766e', cursor: 'pointer' }}
+                      >
+                        Approve
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => onReviewVacancy(vacancy.id, 'request_edits', 'Please update job details before publishing.')}
+                      style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #d97706', backgroundColor: '#fffbeb', color: '#b45309', cursor: 'pointer' }}
+                    >
+                      Request Edits
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onReviewVacancy(vacancy.id, 'reject', 'Does not meet listing guidelines.')}
+                      style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #dc2626', backgroundColor: '#fef2f2', color: '#b91c1c', cursor: 'pointer' }}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                ) : <span />}
                 <button
                   onClick={() => openEditModal(vacancy)}
                   style={{

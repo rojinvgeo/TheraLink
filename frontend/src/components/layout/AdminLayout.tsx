@@ -13,10 +13,20 @@ import {
   Users,
   UserCheck,
   Building2,
-  UserPlus
+  UserPlus,
+  Database,
+  ClipboardList
 } from 'lucide-react';
 
-export type AdminTab = 'inquiries' | 'vacancies' | 'partners' | 'therapists' | 'centres' | 'recruiters';
+export type AdminTab =
+  | 'inquiries'
+  | 'vacancies'
+  | 'partners'
+  | 'therapists'
+  | 'centres'
+  | 'candidates'
+  | 'requests'
+  | 'recruiters';
 
 export interface AdminLayoutProps {
   children: ReactNode;
@@ -76,6 +86,16 @@ export function AdminLayout({ children, activeTab, setActiveTab, isSuperUser = f
       id: 'centres' as const,
       label: 'Centres',
       icon: <Building2 size={20} />,
+    },
+    {
+      id: 'candidates' as const,
+      label: 'Candidate DB',
+      icon: <Database size={20} />,
+    },
+    {
+      id: 'requests' as const,
+      label: 'Partner Requests',
+      icon: <ClipboardList size={20} />,
     },
     ...(isSuperUser
       ? [

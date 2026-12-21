@@ -3,9 +3,14 @@ from django.contrib.auth.models import User
 from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog
 
 class VacancySerializer(serializers.ModelSerializer):
+    centre_name = serializers.SerializerMethodField()
+
     class Meta:
         model = Vacancy
         fields = '__all__'
+
+    def get_centre_name(self, obj):
+        return obj.centre.centre_name if obj.centre else ''
 
 
 def _resolve_partner_by_referral_code(code):
@@ -167,17 +172,21 @@ class PartnerAdminVerifySerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         from django.utils import timezone
-        new_status = validated_data.get('verification_status', instance.verification_status)
-        instance.verification_status = new_status
+        for field in ('centre_name', 'contact_person', 'phone_number', 'location', 'specialties'):
+            if field in validated_data:
+                setattr(instance, field, validated_data[field])
+        if 'verification_status' in validated_data:
+            new_status = validated_data['verification_status']
+            instance.verification_status = new_status
+            if new_status == 'verified':
+                instance.is_verified = True
+                if not instance.verified_at:
+                    instance.verified_at = timezone.now()
+            else:
+                instance.is_verified = False
+                instance.verified_at = None
         if 'verification_notes' in validated_data:
             instance.verification_notes = validated_data['verification_notes'] or ''
-        if new_status == 'verified':
-            instance.is_verified = True
-            if not instance.verified_at:
-                instance.verified_at = timezone.now()
-        else:
-            instance.is_verified = False
-            instance.verified_at = None
         instance.save()
         return instance
 
@@ -200,10 +209,17 @@ class CandidateSerializer(serializers.ModelSerializer):
 
 class CandidateRequestSerializer(serializers.ModelSerializer):
     candidate_details = CandidateSerializer(source='candidate', read_only=True)
-    
+    partner_company = serializers.CharField(source='partner.company_name', read_only=True)
+    partner_email = serializers.EmailField(source='partner.user.email', read_only=True)
+
     class Meta:
         model = CandidateRequest
-        fields = ['id', 'candidate', 'candidate_details', 'status', 'request_notes', 'created_at', 'updated_at']
+        fields = [
+            'id', 'partner', 'partner_company', 'partner_email',
+            'candidate', 'candidate_details', 'status', 'request_notes',
+            'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'partner', 'partner_company', 'partner_email', 'candidate_details', 'created_at', 'updated_at']
 
 
 class PartnerProfileUpdateSerializer(serializers.ModelSerializer):
@@ -497,17 +513,21 @@ class TherapistAdminSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         from django.utils import timezone
-        new_status = validated_data.get('verification_status', instance.verification_status)
-        instance.verification_status = new_status
+        for field in ('centre_name', 'contact_person', 'phone_number', 'location', 'specialties'):
+            if field in validated_data:
+                setattr(instance, field, validated_data[field])
+        if 'verification_status' in validated_data:
+            new_status = validated_data['verification_status']
+            instance.verification_status = new_status
+            if new_status == 'verified':
+                instance.is_verified = True
+                if not instance.verified_at:
+                    instance.verified_at = timezone.now()
+            else:
+                instance.is_verified = False
+                instance.verified_at = None
         if 'verification_notes' in validated_data:
             instance.verification_notes = validated_data['verification_notes'] or ''
-        if new_status == 'verified':
-            instance.is_verified = True
-            if not instance.verified_at:
-                instance.verified_at = timezone.now()
-        else:
-            instance.is_verified = False
-            instance.verified_at = None
         instance.save()
         return instance
 
@@ -979,12 +999,7 @@ class CentreAdminSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             'id',
-            'centre_name',
-            'contact_person',
             'email',
-            'phone_number',
-            'location',
-            'specialties',
             'logo_url',
             'is_verified',
             'verified_at',
@@ -999,17 +1014,21 @@ class CentreAdminSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         from django.utils import timezone
-        new_status = validated_data.get('verification_status', instance.verification_status)
-        instance.verification_status = new_status
+        for field in ('centre_name', 'contact_person', 'phone_number', 'location', 'specialties'):
+            if field in validated_data:
+                setattr(instance, field, validated_data[field])
+        if 'verification_status' in validated_data:
+            new_status = validated_data['verification_status']
+            instance.verification_status = new_status
+            if new_status == 'verified':
+                instance.is_verified = True
+                if not instance.verified_at:
+                    instance.verified_at = timezone.now()
+            else:
+                instance.is_verified = False
+                instance.verified_at = None
         if 'verification_notes' in validated_data:
             instance.verification_notes = validated_data['verification_notes'] or ''
-        if new_status == 'verified':
-            instance.is_verified = True
-            if not instance.verified_at:
-                instance.verified_at = timezone.now()
-        else:
-            instance.is_verified = False
-            instance.verified_at = None
         instance.save()
         return instance
 

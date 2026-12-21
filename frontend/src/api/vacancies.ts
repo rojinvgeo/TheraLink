@@ -20,6 +20,8 @@ export function mapBackendVacancy(v: any): Vacancy {
     postedAt: v.posted_at || undefined,
     createdAt: v.created_at || undefined,
     status: v.status || undefined,
+    approvalStatus: v.approval_status || undefined,
+    approvalNotes: v.approval_notes || undefined,
   };
 }
 
@@ -76,6 +78,18 @@ export async function updateVacancy(id: string, updates: Partial<Vacancy>): Prom
   await apiRequest<any>(`/admin/vacancies/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(backendInput),
+  });
+  return getVacancies(false);
+}
+
+export async function reviewAdminVacancy(
+  id: string,
+  action: 'approve' | 'request_edits' | 'reject',
+  notes = ''
+): Promise<Vacancy[]> {
+  await apiRequest<any>(`/admin/vacancies/${id}/review/`, {
+    method: 'POST',
+    body: JSON.stringify({ action, notes }),
   });
   return getVacancies(false);
 }

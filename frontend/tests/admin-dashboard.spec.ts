@@ -59,6 +59,26 @@ test.describe('Admin Dashboard Partners Tab Flow', () => {
     await page.click('button:has-text("Centres")');
     await expect(page.locator('h2:has-text("Registered Centres")')).toBeVisible();
 
+    // 9.5 Story 12.2: Vacancies Approval Queue, Candidate DB, Partner Requests
+    await page.click('button:has-text("Vacancies")');
+    await expect(page.locator('button:has-text("Pending Approval")')).toBeVisible();
+
+    await page.click('button:has-text("Candidate DB")');
+    await expect(page.locator('h2:has-text("Candidate Database")')).toBeVisible();
+    const candEmail = `cand-${Date.now()}@theralink.in`;
+    await page.fill('input[placeholder="First name"]', 'Meera');
+    await page.fill('input[placeholder="Last name"]', 'Nair');
+    await page.fill('input[placeholder="Email"]', candEmail);
+    await page.fill('input[placeholder="Phone"]', '+91 9876500001');
+    await page.fill('input[placeholder*="Job role"]', 'Speech Therapist');
+    await page.fill('input[placeholder="Location"]', 'Kochi');
+    await page.fill('input[placeholder*="Skills"]', 'Early Intervention');
+    await page.click('button:has-text("Add Candidate")');
+    await expect(page.locator(`text=${candEmail}`)).toBeVisible({ timeout: 10000 });
+
+    await page.click('button:has-text("Partner Requests")');
+    await expect(page.locator('h2:has-text("Partner Candidate Requests")')).toBeVisible();
+
     // 10. Superuser Internal Recruiters tab
     const recruitersTab = page.locator('button:has-text("Internal Recruiters")');
     if (await recruitersTab.isVisible()) {

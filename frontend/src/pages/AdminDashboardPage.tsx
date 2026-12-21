@@ -8,15 +8,25 @@ import { VacanciesAdminPanel } from '../features/vacancies/VacanciesAdminPanel';
 import type { Inquiry } from '../api/inquiries';
 import { getInquiries } from '../api/inquiries';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
-import { getVacancies, createVacancy, updateVacancy } from '../api/vacancies';
+import { getVacancies, createVacancy, updateVacancy, reviewAdminVacancy } from '../api/vacancies';
 import type { PartnerDetail, PartnerVerificationStatus } from '../api/partners';
 import { getAdminPartners, updateAdminPartnerVerification } from '../api/partners';
 import type { TherapistAdminItem, TherapistVerificationStatus } from '../api/therapists';
 import { getAdminTherapists, updateAdminTherapistVerification } from '../api/therapists';
 import type { CentreAdminItem, CentreVerificationStatus } from '../api/centres';
 import { getAdminCentres, updateAdminCentreVerification } from '../api/centres';
-import type { AdminMe, InternalRecruiterItem } from '../api/admin';
-import { getAdminMe, getAdminRecruiters, createAdminRecruiter, updateAdminRecruiter } from '../api/admin';
+import type { AdminMe, InternalRecruiterItem, CandidateAdminItem, CandidateRequestAdminItem } from '../api/admin';
+import {
+  getAdminMe,
+  getAdminRecruiters,
+  createAdminRecruiter,
+  updateAdminRecruiter,
+  getAdminCandidates,
+  createAdminCandidate,
+  updateAdminCandidate,
+  getAdminCandidateRequests,
+  updateAdminCandidateRequest,
+} from '../api/admin';
 import type { AdminTab } from '../components/layout/AdminLayout';
 import { Search, Globe, Phone, Mail, Calendar, Building, ExternalLink, Users, FileText, X, UserPlus } from 'lucide-react';
 
@@ -30,6 +40,23 @@ export default function AdminDashboardPage(): ReactNode {
   const [centres, setCentres] = useState<CentreAdminItem[]>([]);
   const [adminMe, setAdminMe] = useState<AdminMe | null>(null);
   const [recruiters, setRecruiters] = useState<InternalRecruiterItem[]>([]);
+  const [candidates, setCandidates] = useState<CandidateAdminItem[]>([]);
+  const [candidateSearch, setCandidateSearch] = useState('');
+  const [candidateStatusFilter, setCandidateStatusFilter] = useState('');
+  const [candidateForm, setCandidateForm] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    phone_number: '',
+    job_role: '',
+    location: '',
+    experience_years: '1',
+    skills: '',
+  });
+  const [candidateFeedback, setCandidateFeedback] = useState<string | null>(null);
+  const [candidateRequests, setCandidateRequests] = useState<CandidateRequestAdminItem[]>([]);
+  const [requestNotesMap, setRequestNotesMap] = useState<Record<number, string>>({});
+  const [editingCentre, setEditingCentre] = useState<CentreAdminItem | null>(null);
   const [recruiterForm, setRecruiterForm] = useState({ name: '', email: '', phone_number: '', department: 'Recruitment Operations', password: '' });
   const [recruiterFeedback, setRecruiterFeedback] = useState<string | null>(null);
   const [inspectTarget, setInspectTarget] = useState<
@@ -82,6 +109,18 @@ export default function AdminDashboardPage(): ReactNode {
       .catch(err => console.error('Failed to load recruiters:', err));
   };
 
+  const loadCandidates = (q = candidateSearch, statusFilter = candidateStatusFilter) => {
+    getAdminCandidates(q, statusFilter)
+      .then(setCandidates)
+      .catch(err => console.error('Failed to load candidates:', err));
+  };
+
+  const loadCandidateRequests = () => {
+    getAdminCandidateRequests()
+      .then(setCandidateRequests)
+      .catch(err => console.error('Failed to load candidate requests:', err));
+  };
+
   useEffect(() => {
     document.title = 'Dashboard | TheraLink Admin';
 
@@ -94,6 +133,8 @@ export default function AdminDashboardPage(): ReactNode {
       loadPartners();
       loadTherapists();
       loadCentres();
+      loadCandidates('', '');
+      loadCandidateRequests();
       getAdminMe()
         .then((me) => {
           setAdminMe(me);
@@ -208,6 +249,79 @@ export default function AdminDashboardPage(): ReactNode {
       .catch(err => console.error('Failed to update vacancy:', err));
   };
 
+  const handleReviewVacancy = (id: string, action: 'approve' | 'request_edits' | 'reject', notes?: string) => {
+    reviewAdminVacancy(id, action, notes || '')
+      .then(setVacancies)
+      .catch(err => console.error('Failed to review vacancy:', err));
+  };
+
+  const handleCreateCandidate = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCandidateFeedback(null);
+    createAdminCandidate({
+      first_name: candidateForm.first_name.trim(),
+      last_name: candidateForm.last_name.trim(),
+      email: candidateForm.email.trim(),
+      phone_number: candidateForm.phone_number.trim(),
+      job_role: candidateForm.job_role.trim(),
+      location: candidateForm.location.trim(),
+      experience_years: Number(candidateForm.experience_years) || 0,
+      skills: candidateForm.skills.trim(),
+    })
+      .then((created) => {
+        setCandidates((prev) => [created, ...prev]);
+        setCandidateForm({
+          first_name: '',
+          last_name: '',
+          email: '',
+          phone_number: '',
+          job_role: '',
+          location: '',
+          experience_years: '1',
+          skills: '',
+        });
+        setCandidateFeedback(`Candidate ${created.first_name} ${created.last_name} added.`);
+      })
+      .catch((err: Error) => setCandidateFeedback(err.message || 'Failed to add candidate.'));
+  };
+
+  const handleCandidateStatusChange = (id: number, status: 'available' | 'placed' | 'unavailable') => {
+    updateAdminCandidate(id, { status })
+      .then((updated) => {
+        setCandidates((prev) => prev.map((c) => (c.id === id ? updated : c)));
+      })
+      .catch((err) => console.error('Failed to update candidate status:', err));
+  };
+
+  const handleCandidateRequestAction = (id: number, status: 'approved' | 'rejected') => {
+    const notes = requestNotesMap[id];
+    updateAdminCandidateRequest(id, {
+      status,
+      ...(notes !== undefined ? { request_notes: notes } : {}),
+    })
+      .then((updated) => {
+        setCandidateRequests((prev) => prev.map((r) => (r.id === id ? updated : r)));
+      })
+      .catch((err) => console.error('Failed to update candidate request:', err));
+  };
+
+  const handleSaveCentreEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCentre) return;
+    updateAdminCentreVerification(editingCentre.id, {
+      centre_name: editingCentre.centre_name,
+      location: editingCentre.location,
+      contact_person: editingCentre.contact_person || '',
+      phone_number: editingCentre.phone_number,
+      specialties: editingCentre.specialties || '',
+    })
+      .then((updated) => {
+        setCentres((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+        setEditingCentre(null);
+      })
+      .catch((err) => console.error('Failed to update centre:', err));
+  };
+
   const activeInquiry = inquiries.find(iq => iq.id === selectedInquiryId) || null;
 
   const filteredPartners = partners.filter(p => {
@@ -267,6 +381,7 @@ export default function AdminDashboardPage(): ReactNode {
           vacancies={vacancies}
           onCreateVacancy={handleCreateVacancy}
           onUpdateVacancy={handleUpdateVacancy}
+          onReviewVacancy={handleReviewVacancy}
         />
       ) : activeTab === 'partners' ? (
         /* PARTNERS DASHBOARD PANEL */
@@ -649,6 +764,13 @@ export default function AdminDashboardPage(): ReactNode {
                             </button>
                             <button
                               type="button"
+                              onClick={() => setEditingCentre(c)}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #7c3aed', backgroundColor: '#f5f3ff', color: '#6d28d9', cursor: 'pointer' }}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => handleCentreStatusChange(c.id, 'verified', '')}
                               style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0d9488', backgroundColor: '#f0fdfa', color: '#0f766e', cursor: 'pointer' }}
                             >
@@ -660,6 +782,202 @@ export default function AdminDashboardPage(): ReactNode {
                                 setRejectReason(c.verification_notes || '');
                                 setRejectModal({ type: 'centre', id: c.id, label: c.centre_name });
                               }}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #dc2626', backgroundColor: '#fef2f2', color: '#b91c1c', cursor: 'pointer' }}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : activeTab === 'candidates' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+          <div>
+            <h2 style={{ fontSize: '1.75rem', fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-text-primary, #0f172a)' }}>
+              Candidate Database
+            </h2>
+            <p style={{ color: 'var(--color-text-secondary, #64748b)', fontSize: '0.95rem' }}>
+              Manage curated therapist/candidate profiles for partner matching and placements.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleCreateCandidate}
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '12px',
+              border: '1px solid var(--color-border-base, #e2e8f0)',
+              padding: '16px',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+              gap: '10px',
+              alignItems: 'end',
+            }}
+          >
+            <input type="text" required placeholder="First name" value={candidateForm.first_name} onChange={(e) => setCandidateForm((f) => ({ ...f, first_name: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+            <input type="text" required placeholder="Last name" value={candidateForm.last_name} onChange={(e) => setCandidateForm((f) => ({ ...f, last_name: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+            <input type="email" required placeholder="Email" value={candidateForm.email} onChange={(e) => setCandidateForm((f) => ({ ...f, email: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+            <input type="text" required placeholder="Phone" value={candidateForm.phone_number} onChange={(e) => setCandidateForm((f) => ({ ...f, phone_number: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+            <input type="text" required placeholder="Job role (e.g. Speech Therapist)" value={candidateForm.job_role} onChange={(e) => setCandidateForm((f) => ({ ...f, job_role: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+            <input type="text" required placeholder="Location" value={candidateForm.location} onChange={(e) => setCandidateForm((f) => ({ ...f, location: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+            <input type="number" min={0} placeholder="Years exp" value={candidateForm.experience_years} onChange={(e) => setCandidateForm((f) => ({ ...f, experience_years: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+            <input type="text" required placeholder="Skills (comma separated)" value={candidateForm.skills} onChange={(e) => setCandidateForm((f) => ({ ...f, skills: e.target.value }))} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+            <button type="submit" style={{ padding: '9px 14px', borderRadius: '8px', border: 'none', backgroundColor: '#7c3aed', color: '#ffffff', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}>
+              Add Candidate
+            </button>
+          </form>
+
+          {candidateFeedback ? (
+            <div style={{ padding: '10px 14px', borderRadius: '8px', backgroundColor: '#f5f3ff', color: '#5b21b6', fontSize: '0.875rem', fontWeight: 500 }}>
+              {candidateFeedback}
+            </div>
+          ) : null}
+
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              placeholder="Search candidates by name, role, location, skills..."
+              value={candidateSearch}
+              onChange={(e) => {
+                setCandidateSearch(e.target.value);
+                loadCandidates(e.target.value, candidateStatusFilter);
+              }}
+              style={{ flex: 1, minWidth: '220px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+            />
+            <select
+              value={candidateStatusFilter}
+              onChange={(e) => {
+                setCandidateStatusFilter(e.target.value);
+                loadCandidates(candidateSearch, e.target.value);
+              }}
+              style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', backgroundColor: '#ffffff' }}
+            >
+              <option value="">All Statuses</option>
+              <option value="available">Available</option>
+              <option value="placed">Placed</option>
+              <option value="unavailable">Unavailable</option>
+            </select>
+          </div>
+
+          <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid var(--color-border-base, #e2e8f0)', overflow: 'hidden' }}>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Candidate</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Role &amp; Skills</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Location</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {candidates.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} style={{ padding: '32px 16px', textAlign: 'center', color: '#64748b' }}>
+                        No candidates found.
+                      </td>
+                    </tr>
+                  ) : (
+                    candidates.map((cand) => (
+                      <tr key={cand.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '14px 16px' }}>
+                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{cand.first_name} {cand.last_name}</div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{cand.email} • {cand.phone_number}</div>
+                        </td>
+                        <td style={{ padding: '14px 16px', color: '#334155' }}>
+                          <div style={{ fontWeight: 500 }}>{cand.job_role} ({cand.experience_years}y)</div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{cand.skills}</div>
+                        </td>
+                        <td style={{ padding: '14px 16px', color: '#334155' }}>{cand.location}</td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <select
+                            value={cand.status}
+                            onChange={(e) => handleCandidateStatusChange(cand.id, e.target.value as 'available' | 'placed' | 'unavailable')}
+                            style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem', backgroundColor: '#ffffff' }}
+                          >
+                            <option value="available">Available</option>
+                            <option value="placed">Placed</option>
+                            <option value="unavailable">Unavailable</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : activeTab === 'requests' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+          <div>
+            <h2 style={{ fontSize: '1.75rem', fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-text-primary, #0f172a)' }}>
+              Partner Candidate Requests
+            </h2>
+            <p style={{ color: 'var(--color-text-secondary, #64748b)', fontSize: '0.95rem' }}>
+              Review and process partner match requests with coordination notes.
+            </p>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid var(--color-border-base, #e2e8f0)', overflow: 'hidden' }}>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Partner</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Candidate</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Status</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Coordination Notes</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {candidateRequests.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ padding: '32px 16px', textAlign: 'center', color: '#64748b' }}>
+                        No partner candidate requests found.
+                      </td>
+                    </tr>
+                  ) : (
+                    candidateRequests.map((reqItem) => (
+                      <tr key={reqItem.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '14px 16px' }}>
+                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{reqItem.partner_company}</div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{reqItem.partner_email}</div>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <div style={{ fontWeight: 600, color: '#0f172a' }}>
+                            {reqItem.candidate_details.first_name} {reqItem.candidate_details.last_name}
+                          </div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{reqItem.candidate_details.job_role}</div>
+                        </td>
+                        <td style={{ padding: '14px 16px', textTransform: 'capitalize', fontWeight: 600 }}>{reqItem.status}</td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <input
+                            type="text"
+                            placeholder="Add coordination notes..."
+                            value={requestNotesMap[reqItem.id] ?? reqItem.request_notes ?? ''}
+                            onChange={(e) => setRequestNotesMap((m) => ({ ...m, [reqItem.id]: e.target.value }))}
+                            style={{ width: '100%', minWidth: '180px', padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                          />
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleCandidateRequestAction(reqItem.id, 'approved')}
+                              style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #0d9488', backgroundColor: '#f0fdfa', color: '#0f766e', cursor: 'pointer' }}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCandidateRequestAction(reqItem.id, 'rejected')}
                               style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px', border: '1px solid #dc2626', backgroundColor: '#fef2f2', color: '#b91c1c', cursor: 'pointer' }}
                             >
                               Reject
@@ -898,6 +1216,32 @@ export default function AdminDashboardPage(): ReactNode {
               </div>
             )}
           </div>
+        </div>
+      ) : null}
+
+      {editingCentre ? (
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
+          <form
+            onSubmit={handleSaveCentreEdit}
+            style={{ backgroundColor: '#ffffff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px', boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: '10px' }}
+          >
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', marginBottom: '4px' }}>
+              Edit Centre: {editingCentre.centre_name}
+            </h3>
+            <input type="text" required value={editingCentre.centre_name} onChange={(e) => setEditingCentre((c) => c ? { ...c, centre_name: e.target.value } : null)} placeholder="Centre Name" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            <input type="text" required value={editingCentre.location} onChange={(e) => setEditingCentre((c) => c ? { ...c, location: e.target.value } : null)} placeholder="Location" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            <input type="text" value={editingCentre.contact_person || ''} onChange={(e) => setEditingCentre((c) => c ? { ...c, contact_person: e.target.value } : null)} placeholder="Contact Person" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            <input type="text" required value={editingCentre.phone_number} onChange={(e) => setEditingCentre((c) => c ? { ...c, phone_number: e.target.value } : null)} placeholder="Phone" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            <input type="text" value={editingCentre.specialties || ''} onChange={(e) => setEditingCentre((c) => c ? { ...c, specialties: e.target.value } : null)} placeholder="Specialties" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }} />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
+              <button type="button" onClick={() => setEditingCentre(null)} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', fontWeight: 600, cursor: 'pointer' }}>
+                Cancel
+              </button>
+              <button type="submit" style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', backgroundColor: '#7c3aed', color: '#ffffff', fontWeight: 600, cursor: 'pointer' }}>
+                Save Changes
+              </button>
+            </div>
+          </form>
         </div>
       ) : null}
 

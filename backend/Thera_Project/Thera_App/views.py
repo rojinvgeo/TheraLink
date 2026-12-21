@@ -57,7 +57,7 @@ class InquiryCreateView(generics.CreateAPIView):
 
 def _active_vacancies_queryset(now=None):
     now = now or timezone.now()
-    return Vacancy.objects.filter(status='active').filter(
+    return Vacancy.objects.filter(status='active', approval_status='approved').filter(
         Q(posted_at__isnull=True) | Q(posted_at__lte=now)
     ).filter(
         Q(closes_at__isnull=True) | Q(closes_at__gte=now)
@@ -2588,6 +2588,112 @@ class AdminActivityLogListView(generics.ListAPIView):
     queryset = AdminActivityLog.objects.select_related('actor').order_by('-created_at')[:100]
     serializer_class = AdminActivityLogSerializer
     permission_classes = [IsAdminUser]
+
+
+class AdminVacancyReviewView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def post(self, request, pk):
+        vacancy = generics.get_object_or_404(Vacancy, pk=pk)
+        action = (request.data.get('action') or '').strip().lower()
+        notes = (request.data.get('notes') or '').strip()
+
+        if action not in ('approve', 'request_edits', 'reject'):
+            return Response(
+                {'detail': 'action must be one of approve, request_edits, reject.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        previous_status = vacancy.status
+        previous_approval = vacancy.approval_status
+
+        if action == 'approve':
+            vacancy.approval_status = 'approved'
+            vacancy.status = 'active'
+            if not vacancy.posted_at:
+                vacancy.posted_at = timezone.now()
+        elif action == 'request_edits':
+            vacancy.approval_status = 'changes_requested'
+            vacancy.status = 'draft'
+        else:
+            vacancy.approval_status = 'rejected'
+            vacancy.status = 'closed'
+
+        vacancy.approval_notes = notes
+        vacancy.save()
+
+        if (previous_status != 'active' or previous_approval != 'approved') and vacancy.status == 'active' and vacancy.approval_status == 'approved':
+            notify_matching_job_alerts(vacancy)
+
+        log_admin_action(
+            request.user,
+            f'vacancy_{vacancy.approval_status}',
+            'vacancy',
+            vacancy.id,
+            vacancy.title,
+            notes,
+        )
+        return Response(VacancySerializer(vacancy).data, status=status.HTTP_200_OK)
+
+
+class AdminCandidateViewSet(viewsets.ModelViewSet):
+    serializer_class = CandidateSerializer
+    permission_classes = [IsAdminUser]
+
+    def get_queryset(self):
+        qs = Candidate.objects.all().order_by('-created_at')
+        q = (self.request.query_params.get('q') or '').strip()
+        status_filter = (self.request.query_params.get('status') or '').strip()
+        if q:
+            qs = qs.filter(
+                Q(first_name__icontains=q)
+                | Q(last_name__icontains=q)
+                | Q(email__icontains=q)
+                | Q(job_role__icontains=q)
+                | Q(location__icontains=q)
+                | Q(skills__icontains=q)
+            )
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        return qs
+
+    def perform_create(self, serializer):
+        candidate = serializer.save()
+        log_admin_action(
+            self.request.user,
+            'candidate_created',
+            'candidate',
+            candidate.id,
+            f'{candidate.first_name} {candidate.last_name}'.strip(),
+        )
+
+    def perform_update(self, serializer):
+        candidate = serializer.save()
+        log_admin_action(
+            self.request.user,
+            'candidate_updated',
+            'candidate',
+            candidate.id,
+            f'{candidate.first_name} {candidate.last_name}'.strip(),
+        )
+
+
+class AdminCandidateRequestViewSet(viewsets.ModelViewSet):
+    queryset = CandidateRequest.objects.select_related('partner__user', 'candidate').order_by('-created_at')
+    serializer_class = CandidateRequestSerializer
+    permission_classes = [IsAdminUser]
+    http_method_names = ['get', 'patch', 'head', 'options']
+
+    def perform_update(self, serializer):
+        req_obj = serializer.save()
+        log_admin_action(
+            self.request.user,
+            f'candidate_request_{req_obj.status}',
+            'candidate_request',
+            req_obj.id,
+            f'{req_obj.partner.company_name} -> {req_obj.candidate.first_name} {req_obj.candidate.last_name}',
+            req_obj.request_notes or '',
+        )
 
 
 

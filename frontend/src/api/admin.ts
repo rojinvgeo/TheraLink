@@ -71,3 +71,86 @@ export async function updateAdminRecruiter(
 export async function getAdminActivityLogs(): Promise<AdminActivityLogItem[]> {
   return apiRequest<AdminActivityLogItem[]>('/admin/activity-logs/', { method: 'GET' });
 }
+
+export type CandidateStatus = 'available' | 'placed' | 'unavailable';
+
+export interface CandidateAdminItem {
+  id: number;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone_number: string;
+  job_role: string;
+  location: string;
+  experience_years: number;
+  skills: string;
+  bio: string | null;
+  status: CandidateStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CandidateCreateInput {
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone_number: string;
+  job_role: string;
+  location: string;
+  experience_years: number;
+  skills: string;
+  bio?: string;
+  status?: CandidateStatus;
+}
+
+export interface CandidateRequestAdminItem {
+  id: number;
+  partner: number;
+  partner_company: string;
+  partner_email: string;
+  candidate: number;
+  candidate_details: CandidateAdminItem;
+  status: 'pending' | 'approved' | 'rejected';
+  request_notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getAdminCandidates(q = '', statusFilter = ''): Promise<CandidateAdminItem[]> {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
+  if (statusFilter.trim()) params.set('status', statusFilter.trim());
+  const qs = params.toString();
+  return apiRequest<CandidateAdminItem[]>(`/admin/candidates/${qs ? `?${qs}` : ''}`, { method: 'GET' });
+}
+
+export async function createAdminCandidate(input: CandidateCreateInput): Promise<CandidateAdminItem> {
+  return apiRequest<CandidateAdminItem>('/admin/candidates/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminCandidate(
+  id: number,
+  updates: Partial<CandidateCreateInput>
+): Promise<CandidateAdminItem> {
+  return apiRequest<CandidateAdminItem>(`/admin/candidates/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}
+
+export async function getAdminCandidateRequests(): Promise<CandidateRequestAdminItem[]> {
+  return apiRequest<CandidateRequestAdminItem[]>('/admin/candidate-requests/', { method: 'GET' });
+}
+
+export async function updateAdminCandidateRequest(
+  id: number,
+  updates: { status: 'pending' | 'approved' | 'rejected'; request_notes?: string }
+): Promise<CandidateRequestAdminItem> {
+  return apiRequest<CandidateRequestAdminItem>(`/admin/candidate-requests/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}

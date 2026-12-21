@@ -12,6 +12,13 @@ class Vacancy(models.Model):
         ('archived', 'Archived'),
     ]
 
+    APPROVAL_STATUS_CHOICES = [
+        ('pending', 'Pending Approval'),
+        ('approved', 'Approved'),
+        ('changes_requested', 'Changes Requested'),
+        ('rejected', 'Rejected'),
+    ]
+
     EMPLOYMENT_TYPES = [
         ('full_time', 'Full Time'),
         ('part_time', 'Part Time'),
@@ -38,6 +45,8 @@ class Vacancy(models.Model):
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
+    approval_status = models.CharField(max_length=20, choices=APPROVAL_STATUS_CHOICES, default='approved')
+    approval_notes = models.TextField(blank=True, default='')
     location = models.CharField(max_length=255, blank=True, null=True)
     employment_type = models.CharField(max_length=20, choices=EMPLOYMENT_TYPES, blank=True, null=True)
     specialisation = models.CharField(max_length=150, blank=True, null=True)
