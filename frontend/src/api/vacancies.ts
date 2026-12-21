@@ -5,14 +5,18 @@ import type { Vacancy, VacancyQueryParams } from '../features/vacancies/vacancyT
 export function mapBackendVacancy(v: any): Vacancy {
   return {
     id: v.id,
+    centreName: v.centre_name || undefined,
     title: v.title,
     slug: v.slug,
     location: v.location || undefined,
     employmentType: v.employment_type || undefined,
     specialisation: v.specialisation || undefined,
+    salaryRange: v.salary_range || undefined,
+    experienceRequired: v.experience_required || undefined,
     isFeatured: Boolean(v.is_featured),
     summary: v.summary,
     description: v.description || undefined,
+    requirements: v.requirements || undefined,
     postedAt: v.posted_at || undefined,
     createdAt: v.created_at || undefined,
     status: v.status || undefined,
@@ -26,9 +30,12 @@ function mapFrontendToBackend(v: any): any {
   if (v.slug !== undefined) mapped.slug = v.slug;
   if (v.location !== undefined) mapped.location = v.location || null;
   if (v.specialisation !== undefined) mapped.specialisation = v.specialisation || null;
+  if (v.salaryRange !== undefined) mapped.salary_range = v.salaryRange || null;
+  if (v.experienceRequired !== undefined) mapped.experience_required = v.experienceRequired || null;
   if (v.isFeatured !== undefined) mapped.is_featured = Boolean(v.isFeatured);
   if (v.summary !== undefined) mapped.summary = v.summary;
   if (v.description !== undefined) mapped.description = v.description || null;
+  if (v.requirements !== undefined) mapped.requirements = v.requirements || null;
   if (v.status !== undefined) mapped.status = v.status;
   if (v.employmentType !== undefined) mapped.employment_type = v.employmentType || null;
   if (v.postedAt !== undefined) mapped.posted_at = v.postedAt || null;

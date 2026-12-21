@@ -1,4 +1,6 @@
 import { apiRequest } from './client';
+import { mapBackendVacancy } from './vacancies';
+import type { Vacancy } from '../features/vacancies/vacancyTypes';
 
 export type CentreVerificationStatus = 'pending' | 'verified' | 'rejected';
 
@@ -155,5 +157,49 @@ export async function updateAdminCentreVerification(
   return apiRequest<CentreAdminItem>(`/admin/centres/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(updates),
+  });
+}
+
+export interface CentreVacancyInput {
+  title: string;
+  slug?: string;
+  status: 'draft' | 'active' | 'closed' | 'archived';
+  location?: string;
+  employment_type?: 'full_time' | 'part_time' | 'contract' | 'temporary' | 'other';
+  specialisation?: string;
+  salary_range?: string;
+  experience_required?: string;
+  summary: string;
+  requirements?: string;
+  description?: string;
+}
+
+export async function getCentreVacancies(): Promise<Vacancy[]> {
+  const data = await apiRequest<unknown[]>('/centre/vacancies/', { method: 'GET' });
+  return data.map(mapBackendVacancy);
+}
+
+export async function createCentreVacancy(input: CentreVacancyInput): Promise<Vacancy> {
+  const data = await apiRequest<unknown>('/centre/vacancies/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return mapBackendVacancy(data);
+}
+
+export async function updateCentreVacancy(
+  id: string,
+  updates: Partial<CentreVacancyInput>
+): Promise<Vacancy> {
+  const data = await apiRequest<unknown>(`/centre/vacancies/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+  return mapBackendVacancy(data);
+}
+
+export async function deleteCentreVacancy(id: string): Promise<void> {
+  await apiRequest<void>(`/centre/vacancies/${id}/`, {
+    method: 'DELETE',
   });
 }

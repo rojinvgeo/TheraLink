@@ -26,12 +26,21 @@ class Vacancy(models.Model):
         blank=True,
         related_name='vacancies',
     )
+    centre = models.ForeignKey(
+        'CentreProfile',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='vacancies',
+    )
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
     location = models.CharField(max_length=255, blank=True, null=True)
     employment_type = models.CharField(max_length=20, choices=EMPLOYMENT_TYPES, blank=True, null=True)
     specialisation = models.CharField(max_length=150, blank=True, null=True)
+    salary_range = models.CharField(max_length=150, blank=True, null=True)
+    experience_required = models.CharField(max_length=150, blank=True, null=True)
     is_featured = models.BooleanField(default=False)
     summary = models.TextField()
     description = models.TextField(blank=True, null=True)

@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
-from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser
+from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre
 from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
@@ -29,7 +29,8 @@ from .serializers import (
     TherapistProfileDetailSerializer, TherapistAdminSerializer,
     SavedJobSerializer, JobApplicationSerializer, PartnerJobApplicationUpdateSerializer,
     JobAlertPreferenceSerializer, TherapistPasswordChangeSerializer,
-    CentreRegisterSerializer, CentreLoginSerializer, CentreProfileSerializer, CentreAdminSerializer
+    CentreRegisterSerializer, CentreLoginSerializer, CentreProfileSerializer, CentreAdminSerializer,
+    CentreVacancySerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -1343,6 +1344,31 @@ class AdminCentreVerifyView(generics.UpdateAPIView):
     serializer_class = CentreAdminSerializer
     permission_classes = [IsAdminUser]
     http_method_names = ['patch', 'head', 'options']
+
+
+class CentreVacancyViewSet(viewsets.ModelViewSet):
+    serializer_class = CentreVacancySerializer
+    permission_classes = [IsVerifiedCentre]
+
+    def get_queryset(self):
+        return Vacancy.objects.filter(centre=self.request.user.centre_profile).order_by('-created_at')
+
+    def perform_create(self, serializer):
+        vacancy = serializer.save(centre=self.request.user.centre_profile)
+        if vacancy.status == 'active':
+            if not vacancy.posted_at:
+                vacancy.posted_at = timezone.now()
+                vacancy.save(update_fields=['posted_at'])
+            notify_matching_job_alerts(vacancy)
+
+    def perform_update(self, serializer):
+        previous_status = serializer.instance.status
+        vacancy = serializer.save()
+        if previous_status != 'active' and vacancy.status == 'active':
+            if not vacancy.posted_at:
+                vacancy.posted_at = timezone.now()
+                vacancy.save(update_fields=['posted_at'])
+            notify_matching_job_alerts(vacancy)
 
 
 

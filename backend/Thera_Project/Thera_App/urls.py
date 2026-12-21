@@ -47,12 +47,14 @@ from .views import (
     CentreCheckAuthView,
     CentreProfileDetailView,
     AdminCentreListView,
-    AdminCentreVerifyView
+    AdminCentreVerifyView,
+    CentreVacancyViewSet,
 )
 
 router = DefaultRouter()
 router.register('admin/inquiries', AdminInquiryViewSet, basename='admin-inquiry')
 router.register('admin/vacancies', AdminVacancyViewSet, basename='admin-vacancy')
+router.register('centre/vacancies', CentreVacancyViewSet, basename='centre-vacancy')
 
 urlpatterns = [
     path('inquiries/', InquiryCreateView.as_view(), name='inquiry-create'),

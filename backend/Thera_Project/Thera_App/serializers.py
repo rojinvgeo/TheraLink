@@ -757,6 +757,66 @@ class CentreAdminSerializer(serializers.ModelSerializer):
         return instance
 
 
+class CentreVacancySerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(required=False, allow_blank=True, max_length=255)
+    centre_name = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = Vacancy
+        fields = [
+            'id',
+            'centre_name',
+            'title',
+            'slug',
+            'status',
+            'location',
+            'employment_type',
+            'specialisation',
+            'salary_range',
+            'experience_required',
+            'summary',
+            'description',
+            'requirements',
+            'posted_at',
+            'closes_at',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'centre_name', 'created_at', 'updated_at']
+
+    def get_centre_name(self, obj):
+        return obj.centre.centre_name if obj.centre else None
+
+    def _build_unique_slug(self, base_text, instance=None):
+        from django.utils.text import slugify
+        base_slug = slugify(base_text) or 'vacancy'
+        candidate = base_slug[:240]
+        qs = Vacancy.objects.all()
+        if instance is not None:
+            qs = qs.exclude(pk=instance.pk)
+        counter = 1
+        while qs.filter(slug=candidate).exists():
+            suffix = f"-{counter}"
+            candidate = f"{base_slug[:255 - len(suffix)]}{suffix}"
+            counter += 1
+        return candidate
+
+    def validate(self, attrs):
+        raw_slug = attrs.get('slug')
+        if self.instance is None:
+            if not raw_slug or not raw_slug.strip():
+                attrs['slug'] = self._build_unique_slug(attrs.get('title', 'vacancy'))
+            elif Vacancy.objects.filter(slug=raw_slug.strip()).exists():
+                raise serializers.ValidationError({'slug': ['A vacancy with this slug already exists.']})
+        elif 'slug' in attrs:
+            cleaned = (raw_slug or '').strip()
+            if not cleaned:
+                attrs['slug'] = self._build_unique_slug(attrs.get('title', self.instance.title), instance=self.instance)
+            elif Vacancy.objects.filter(slug=cleaned).exclude(pk=self.instance.pk).exists():
+                raise serializers.ValidationError({'slug': ['A vacancy with this slug already exists.']})
+        return attrs
+
+
 
 
 

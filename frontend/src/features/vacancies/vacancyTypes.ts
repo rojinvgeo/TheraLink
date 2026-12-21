@@ -1,13 +1,17 @@
 export interface Vacancy {
   id: string;
+  centreName?: string;
   title: string;
   slug: string;
   location?: string;
   employmentType?: 'full_time' | 'part_time' | 'contract' | 'temporary' | 'other';
   specialisation?: string;
+  salaryRange?: string;
+  experienceRequired?: string;
   isFeatured?: boolean;
   summary: string;
   description?: string;
+  requirements?: string;
   postedAt?: string;
   createdAt?: string;
   status?: 'draft' | 'active' | 'closed' | 'archived';

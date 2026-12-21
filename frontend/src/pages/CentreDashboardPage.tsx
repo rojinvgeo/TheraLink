@@ -14,10 +14,59 @@ import {
   Upload,
   CheckCircle2,
   Briefcase,
+  Plus,
+  Edit3,
+  Trash2,
+  XCircle,
+  X,
 } from 'lucide-react';
 import { Card, Button, Badge, Input, Alert } from '../components/ui';
-import { getCentreProfile, updateCentreProfile, logoutCentre } from '../api/centres';
-import type { CentreProfileData, CentreVerificationStatus } from '../api/centres';
+import {
+  getCentreProfile,
+  updateCentreProfile,
+  logoutCentre,
+  getCentreVacancies,
+  createCentreVacancy,
+  updateCentreVacancy,
+  deleteCentreVacancy,
+} from '../api/centres';
+import type {
+  CentreProfileData,
+  CentreVerificationStatus,
+  CentreVacancyInput,
+} from '../api/centres';
+import type { Vacancy } from '../features/vacancies/vacancyTypes';
+
+function getVacancyStatusBadge(status?: Vacancy['status']) {
+  switch (status) {
+    case 'active':
+      return { label: 'Active', variant: 'teal' as const };
+    case 'closed':
+      return { label: 'Closed', variant: 'orange' as const };
+    case 'archived':
+      return { label: 'Archived', variant: 'purple' as const };
+    case 'draft':
+    default:
+      return { label: 'Draft', variant: 'blue' as const };
+  }
+}
+
+function getEmploymentTypeLabel(type?: Vacancy['employmentType']) {
+  switch (type) {
+    case 'full_time':
+      return 'Full Time';
+    case 'part_time':
+      return 'Part Time';
+    case 'contract':
+      return 'Contract';
+    case 'temporary':
+      return 'Temporary';
+    case 'other':
+      return 'Other';
+    default:
+      return 'Not specified';
+  }
+}
 
 function getCentreBadgeMeta(status: CentreVerificationStatus) {
   switch (status) {
@@ -53,6 +102,29 @@ export default function CentreDashboardPage(): ReactNode {
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  // Centre vacancies state
+  const [vacancies, setVacancies] = useState<Vacancy[]>([]);
+  const [vacanciesLoading, setVacanciesLoading] = useState(false);
+  const [vacancyError, setVacancyError] = useState<string | null>(null);
+  const [vacancySuccess, setVacancySuccess] = useState<string | null>(null);
+  const [vacancyModalOpen, setVacancyModalOpen] = useState(false);
+  const [editingVacancy, setEditingVacancy] = useState<Vacancy | null>(null);
+  const [vacancySaving, setVacancySaving] = useState(false);
+
+  // Vacancy modal form state
+  const [vacTitle, setVacTitle] = useState('');
+  const [vacSlug, setVacSlug] = useState('');
+  const [vacStatus, setVacStatus] = useState<CentreVacancyInput['status']>('active');
+  const [vacLocation, setVacLocation] = useState('');
+  const [vacEmploymentType, setVacEmploymentType] = useState<NonNullable<Vacancy['employmentType']>>('full_time');
+  const [vacSpecialisation, setVacSpecialisation] = useState('');
+  const [vacSalaryRange, setVacSalaryRange] = useState('');
+  const [vacExperienceRequired, setVacExperienceRequired] = useState('');
+  const [vacSummary, setVacSummary] = useState('');
+  const [vacRequirements, setVacRequirements] = useState('');
+  const [vacDescription, setVacDescription] = useState('');
+  const [vacFormError, setVacFormError] = useState<string | null>(null);
+
   const syncForm = (data: CentreProfileData) => {
     setProfile(data);
     setCentreName(data.centre_name || '');
@@ -83,6 +155,143 @@ export default function CentreDashboardPage(): ReactNode {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!profile?.is_verified) {
+      setVacancies([]);
+      return;
+    }
+    let cancelled = false;
+    setVacanciesLoading(true);
+    setVacancyError(null);
+    getCentreVacancies()
+      .then((list) => {
+        if (!cancelled) setVacancies(list);
+      })
+      .catch(() => {
+        if (!cancelled) setVacancyError('Unable to load your centre vacancies.');
+      })
+      .finally(() => {
+        if (!cancelled) setVacanciesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.is_verified]);
+
+  useEffect(() => {
+    if (!editingVacancy && vacTitle) {
+      const generated = vacTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '');
+      setVacSlug(generated);
+    }
+  }, [vacTitle, editingVacancy]);
+
+  const openCreateVacancyModal = () => {
+    setEditingVacancy(null);
+    setVacTitle('');
+    setVacSlug('');
+    setVacStatus('active');
+    setVacLocation(profile?.location || '');
+    setVacEmploymentType('full_time');
+    setVacSpecialisation('');
+    setVacSalaryRange('');
+    setVacExperienceRequired('');
+    setVacSummary('');
+    setVacRequirements('');
+    setVacDescription('');
+    setVacFormError(null);
+    setVacancyModalOpen(true);
+  };
+
+  const openEditVacancyModal = (vacancy: Vacancy) => {
+    setEditingVacancy(vacancy);
+    setVacTitle(vacancy.title);
+    setVacSlug(vacancy.slug);
+    setVacStatus(vacancy.status || 'active');
+    setVacLocation(vacancy.location || '');
+    setVacEmploymentType(vacancy.employmentType || 'full_time');
+    setVacSpecialisation(vacancy.specialisation || '');
+    setVacSalaryRange(vacancy.salaryRange || '');
+    setVacExperienceRequired(vacancy.experienceRequired || '');
+    setVacSummary(vacancy.summary || '');
+    setVacRequirements(vacancy.requirements || '');
+    setVacDescription(vacancy.description || '');
+    setVacFormError(null);
+    setVacancyModalOpen(true);
+  };
+
+  const handleVacancySubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setVacFormError(null);
+    if (!vacTitle.trim() || !vacSummary.trim()) {
+      setVacFormError('Title and summary are required.');
+      return;
+    }
+
+    const payload: CentreVacancyInput = {
+      title: vacTitle.trim(),
+      slug: vacSlug.trim() || undefined,
+      status: vacStatus,
+      location: vacLocation.trim() || undefined,
+      employment_type: vacEmploymentType,
+      specialisation: vacSpecialisation.trim() || undefined,
+      salary_range: vacSalaryRange.trim() || undefined,
+      experience_required: vacExperienceRequired.trim() || undefined,
+      summary: vacSummary.trim(),
+      requirements: vacRequirements.trim() || undefined,
+      description: vacDescription.trim() || undefined,
+    };
+
+    setVacancySaving(true);
+    setVacancyError(null);
+    setVacancySuccess(null);
+    try {
+      if (editingVacancy) {
+        const updated = await updateCentreVacancy(editingVacancy.id, payload);
+        setVacancies((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+        setVacancySuccess(`Updated "${updated.title}".`);
+      } else {
+        const created = await createCentreVacancy(payload);
+        setVacancies((prev) => [created, ...prev]);
+        setVacancySuccess(`Posted "${created.title}".`);
+      }
+      setVacancyModalOpen(false);
+    } catch {
+      setVacFormError('Unable to save vacancy. Check that the slug is unique and required fields are valid.');
+    } finally {
+      setVacancySaving(false);
+    }
+  };
+
+  const handleToggleCloseVacancy = async (vacancy: Vacancy) => {
+    const nextStatus: CentreVacancyInput['status'] = vacancy.status === 'closed' ? 'active' : 'closed';
+    setVacancyError(null);
+    setVacancySuccess(null);
+    try {
+      const updated = await updateCentreVacancy(vacancy.id, { status: nextStatus });
+      setVacancies((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+      setVacancySuccess(
+        nextStatus === 'closed' ? `Closed "${updated.title}".` : `Reopened "${updated.title}".`
+      );
+    } catch {
+      setVacancyError('Unable to update vacancy status.');
+    }
+  };
+
+  const handleDeleteVacancy = async (vacancy: Vacancy) => {
+    setVacancyError(null);
+    setVacancySuccess(null);
+    try {
+      await deleteCentreVacancy(vacancy.id);
+      setVacancies((prev) => prev.filter((v) => v.id !== vacancy.id));
+      setVacancySuccess(`Deleted "${vacancy.title}".`);
+    } catch {
+      setVacancyError('Unable to delete vacancy.');
+    }
+  };
 
   const handleLogoChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
@@ -364,9 +573,304 @@ export default function CentreDashboardPage(): ReactNode {
                 </div>
               </form>
             </Card>
+
+            <Card className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 flex flex-col gap-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-slate-900">
+                    Manage Vacancies
+                  </h2>
+                  <p className="text-sm text-slate-600 mt-1">
+                    Post open therapy roles with salary range, experience, and requirements, or edit and close existing listings.
+                  </p>
+                </div>
+                {profile.is_verified && (
+                  <Button
+                    type="button"
+                    variant="teal"
+                    size="sm"
+                    icon={<Plus size={16} />}
+                    onClick={openCreateVacancyModal}
+                  >
+                    Post Vacancy
+                  </Button>
+                )}
+              </div>
+
+              {!profile.is_verified ? (
+                <Alert
+                  variant="info"
+                  title="Verification Required"
+                  description="Your centre must be verified by TheraLink staff before you can post or manage vacancies."
+                />
+              ) : (
+                <>
+                  {vacancySuccess && <Alert variant="success" title="Updated" description={vacancySuccess} />}
+                  {vacancyError && <Alert variant="error" title="Error" description={vacancyError} />}
+
+                  {vacanciesLoading ? (
+                    <div className="flex items-center gap-2 text-sm text-slate-600 py-4">
+                      <RefreshCw className="animate-spin text-accent-teal" size={16} />
+                      <span>Loading centre vacancies...</span>
+                    </div>
+                  ) : vacancies.length === 0 ? (
+                    <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-sm text-slate-600">
+                      No vacancies posted yet. Click &ldquo;Post Vacancy&rdquo; to publish your first role.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      {vacancies.map((vacancy) => {
+                        const statusMeta = getVacancyStatusBadge(vacancy.status);
+                        return (
+                          <div
+                            key={vacancy.id}
+                            className="border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                          >
+                            <div className="flex flex-col gap-1.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="font-semibold text-slate-900">{vacancy.title}</h3>
+                                <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                                {vacancy.location && <span>{vacancy.location}</span>}
+                                <span>{getEmploymentTypeLabel(vacancy.employmentType)}</span>
+                                {vacancy.salaryRange && <span>Salary: {vacancy.salaryRange}</span>}
+                                {vacancy.experienceRequired && <span>Experience: {vacancy.experienceRequired}</span>}
+                              </div>
+                              <p className="text-sm text-slate-600 line-clamp-2">{vacancy.summary}</p>
+                            </div>
+
+                            <div className="flex items-center gap-2 flex-wrap shrink-0">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                icon={<Edit3 size={14} />}
+                                onClick={() => openEditVacancyModal(vacancy)}
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                icon={<XCircle size={14} />}
+                                onClick={() => handleToggleCloseVacancy(vacancy)}
+                              >
+                                {vacancy.status === 'closed' ? 'Reopen' : 'Close'}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                icon={<Trash2 size={14} />}
+                                onClick={() => handleDeleteVacancy(vacancy)}
+                              >
+                                Delete
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
           </>
         ) : null}
       </main>
+
+      {vacancyModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="centre-vacancy-modal-title"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-5 shadow-xl">
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-3">
+              <h2 id="centre-vacancy-modal-title" className="font-display text-lg font-bold text-slate-900">
+                {editingVacancy ? 'Edit Vacancy' : 'Post New Vacancy'}
+              </h2>
+              <button
+                type="button"
+                aria-label="Close vacancy modal"
+                onClick={() => setVacancyModalOpen(false)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {vacFormError && <Alert variant="error" title="Error" description={vacFormError} />}
+
+            <form onSubmit={handleVacancySubmit} className="flex flex-col gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="vacancy-title" className="text-sm font-semibold text-slate-800">
+                    Job Title
+                  </label>
+                  <Input
+                    id="vacancy-title"
+                    value={vacTitle}
+                    onChange={(e) => setVacTitle(e.target.value)}
+                    placeholder="Senior Speech Therapist"
+                    required
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="vacancy-slug" className="text-sm font-semibold text-slate-800">
+                    URL Slug
+                  </label>
+                  <Input
+                    id="vacancy-slug"
+                    value={vacSlug}
+                    onChange={(e) => setVacSlug(e.target.value)}
+                    placeholder="senior-speech-therapist"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="vacancy-location" className="text-sm font-semibold text-slate-800">
+                    Location
+                  </label>
+                  <Input
+                    id="vacancy-location"
+                    value={vacLocation}
+                    onChange={(e) => setVacLocation(e.target.value)}
+                    placeholder="Bengaluru"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="vacancy-employment-type" className="text-sm font-semibold text-slate-800">
+                    Employment Type
+                  </label>
+                  <select
+                    id="vacancy-employment-type"
+                    value={vacEmploymentType}
+                    onChange={(e) =>
+                      setVacEmploymentType(e.target.value as NonNullable<Vacancy['employmentType']>)
+                    }
+                    className="h-10 rounded-xl border border-slate-200 px-3 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                  >
+                    <option value="full_time">Full Time</option>
+                    <option value="part_time">Part Time</option>
+                    <option value="contract">Contract</option>
+                    <option value="temporary">Temporary</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="vacancy-status" className="text-sm font-semibold text-slate-800">
+                    Status
+                  </label>
+                  <select
+                    id="vacancy-status"
+                    value={vacStatus}
+                    onChange={(e) => setVacStatus(e.target.value as CentreVacancyInput['status'])}
+                    className="h-10 rounded-xl border border-slate-200 px-3 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                  >
+                    <option value="active">Active</option>
+                    <option value="draft">Draft</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="vacancy-specialisation" className="text-sm font-semibold text-slate-800">
+                    Specialisation
+                  </label>
+                  <Input
+                    id="vacancy-specialisation"
+                    value={vacSpecialisation}
+                    onChange={(e) => setVacSpecialisation(e.target.value)}
+                    placeholder="Speech Therapy"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="vacancy-salary-range" className="text-sm font-semibold text-slate-800">
+                    Salary Range
+                  </label>
+                  <Input
+                    id="vacancy-salary-range"
+                    value={vacSalaryRange}
+                    onChange={(e) => setVacSalaryRange(e.target.value)}
+                    placeholder="₹45,000 - ₹65,000 / month"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="vacancy-experience" className="text-sm font-semibold text-slate-800">
+                    Experience Required
+                  </label>
+                  <Input
+                    id="vacancy-experience"
+                    value={vacExperienceRequired}
+                    onChange={(e) => setVacExperienceRequired(e.target.value)}
+                    placeholder="2+ years"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="vacancy-summary" className="text-sm font-semibold text-slate-800">
+                  Summary
+                </label>
+                <textarea
+                  id="vacancy-summary"
+                  rows={2}
+                  value={vacSummary}
+                  onChange={(e) => setVacSummary(e.target.value)}
+                  placeholder="Brief overview of the role..."
+                  required
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="vacancy-requirements" className="text-sm font-semibold text-slate-800">
+                  Job Requirements
+                </label>
+                <textarea
+                  id="vacancy-requirements"
+                  rows={3}
+                  value={vacRequirements}
+                  onChange={(e) => setVacRequirements(e.target.value)}
+                  placeholder="Qualifications, RCI registration, clinical skills..."
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="vacancy-description" className="text-sm font-semibold text-slate-800">
+                  Full Description
+                </label>
+                <textarea
+                  id="vacancy-description"
+                  rows={3}
+                  value={vacDescription}
+                  onChange={(e) => setVacDescription(e.target.value)}
+                  placeholder="Detailed responsibilities and centre environment..."
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setVacancyModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="teal" disabled={vacancySaving}>
+                  {vacancySaving ? 'Saving...' : editingVacancy ? 'Save Changes' : 'Publish Vacancy'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -1691,6 +1691,123 @@ class CentrePortalStory101Tests(APITestCase):
         check_resp = self.client.get(self.check_auth_url)
         self.assertEqual(check_resp.status_code, status.HTTP_200_OK)
         self.assertTrue(check_resp.data['is_verified'])
+
+
+class CentrePortalStory102Tests(APITestCase):
+    def setUp(self):
+        self.register_url = reverse('centre-register')
+        self.vacancies_url = reverse('centre-vacancy-list')
+        self.public_vacancies_url = reverse('vacancy-list')
+
+        self.centre_a_token = self._create_centre('centre-a@thera.in', 'Centre A', verified=True)
+        self.centre_b_token = self._create_centre('centre-b@thera.in', 'Centre B', verified=True)
+        self.unverified_token = self._create_centre('pending@thera.in', 'Pending Centre', verified=False)
+
+    def _create_centre(self, email, name, verified=False):
+        resp = self.client.post(
+            self.register_url,
+            {
+                'centre_name': name,
+                'contact_person': 'Director',
+                'email': email,
+                'phone_number': '+91 9800011122',
+                'location': 'Bengaluru',
+                'password': 'Password@123',
+                'confirm_password': 'Password@123',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        if verified:
+            centre = CentreProfile.objects.get(user__username=email)
+            centre.verification_status = 'verified'
+            centre.is_verified = True
+            centre.save()
+        return resp.data['token']
+
+    def test_unverified_centre_cannot_manage_vacancies(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.unverified_token)
+        list_resp = self.client.get(self.vacancies_url)
+        self.assertEqual(list_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        create_resp = self.client.post(
+            self.vacancies_url,
+            {'title': 'Blocked Role', 'summary': 'Should fail', 'status': 'active'},
+            format='json',
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_verified_centre_crud_and_public_visibility(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.centre_a_token)
+        create_resp = self.client.post(
+            self.vacancies_url,
+            {
+                'title': 'Paediatric Speech Therapist',
+                'status': 'active',
+                'location': 'Bengaluru',
+                'employment_type': 'full_time',
+                'specialisation': 'Speech Therapy',
+                'salary_range': '₹45,000 - ₹65,000 / month',
+                'experience_required': '2+ years',
+                'summary': 'Lead early intervention speech therapy sessions.',
+                'requirements': 'BASLP/MASLP with RCI registration.',
+            },
+            format='json',
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        vacancy_id = create_resp.data['id']
+        self.assertEqual(create_resp.data['salary_range'], '₹45,000 - ₹65,000 / month')
+        self.assertEqual(create_resp.data['experience_required'], '2+ years')
+
+        # Active vacancy is visible in public /api/v1/vacancies/
+        self.client.credentials()
+        public_resp = self.client.get(self.public_vacancies_url)
+        self.assertEqual(public_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(v['id'] == vacancy_id for v in public_resp.data))
+
+        # Edit and close vacancy
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.centre_a_token)
+        detail_url = reverse('centre-vacancy-detail', kwargs={'pk': vacancy_id})
+        patch_resp = self.client.patch(
+            detail_url,
+            {'title': 'Senior Speech Therapist', 'status': 'closed'},
+            format='json',
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_resp.data['title'], 'Senior Speech Therapist')
+        self.assertEqual(patch_resp.data['status'], 'closed')
+
+        # Closed vacancy immediately disappears from public listings
+        self.client.credentials()
+        public_after_close = self.client.get(self.public_vacancies_url)
+        self.assertFalse(any(v['id'] == vacancy_id for v in public_after_close.data))
+
+        # Delete vacancy
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.centre_a_token)
+        del_resp = self.client.delete(detail_url)
+        self.assertEqual(del_resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Vacancy.objects.filter(pk=vacancy_id).exists())
+
+    def test_centre_cannot_access_or_edit_other_centre_vacancy(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.centre_a_token)
+        create_resp = self.client.post(
+            self.vacancies_url,
+            {'title': 'Centre A Only Role', 'summary': 'Private to Centre A', 'status': 'active'},
+            format='json',
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        vacancy_id = create_resp.data['id']
+        detail_url = reverse('centre-vacancy-detail', kwargs={'pk': vacancy_id})
+
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.centre_b_token)
+        self.assertEqual(self.client.get(self.vacancies_url).data, [])
+        self.assertEqual(self.client.get(detail_url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(
+            self.client.patch(detail_url, {'title': 'Hacked'}, format='json').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(self.client.delete(detail_url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(Vacancy.objects.filter(pk=vacancy_id).exists())
 
 
 
