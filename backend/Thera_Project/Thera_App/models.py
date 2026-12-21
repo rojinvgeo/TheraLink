@@ -778,6 +778,51 @@ class TherapistReferral(models.Model):
         return f"{self.candidate_name} via {self.partner.company_name} ({self.status})"
 
 
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+
+_APPLICATION_TO_REFERRAL_STATUS = {
+    'applied': 'application_received',
+    'shortlisted': 'shortlisted',
+    'interview_scheduled': 'interviewing',
+    'selected': 'selected',
+    'offer_issued': 'selected',
+    'joined': 'placed',
+    'rejected': 'closed',
+    'withdrawn': 'closed',
+}
+
+
+@receiver(post_save, sender=JobApplication)
+def sync_therapist_referral_stage(sender, instance, **kwargs):
+    """Keep TherapistReferral stage in sync with JobApplication pipeline updates."""
+    mapped = _APPLICATION_TO_REFERRAL_STATUS.get(instance.status)
+    if not mapped:
+        return
+    therapist = instance.therapist
+    email = (therapist.user.email or '').strip().lower()
+    qs = TherapistReferral.objects.filter(
+        models.Q(therapist=therapist) | models.Q(candidate_email__iexact=email)
+    )
+    vacancy_qs = qs.filter(models.Q(vacancy=instance.vacancy) | models.Q(vacancy__isnull=True))
+    for referral in vacancy_qs:
+        updates = []
+        if referral.therapist_id is None:
+            referral.therapist = therapist
+            updates.append('therapist')
+        if referral.vacancy_id is None:
+            referral.vacancy = instance.vacancy
+            updates.append('vacancy')
+        if referral.status != mapped:
+            referral.status = mapped
+            updates.append('status')
+        if updates:
+            updates.append('updated_at')
+            referral.save(update_fields=updates)
+
+
+
 
 
 

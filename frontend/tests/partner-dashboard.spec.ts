@@ -92,6 +92,16 @@ test.describe('Recruitment Partner Dashboard MVP Actions', () => {
     await page.click('button:has-text("Submit Referral")');
     await expect(page.locator('text=Referral submitted for Dr. Kavya Menon')).toBeVisible({ timeout: 10000 });
 
+    // Story 11.3: Referred Candidates Pipeline Tracker
+    await page.click('aside button:has-text("Referred Candidates")');
+    await expect(page.locator('h2:has-text("Referred Candidates")')).toBeVisible();
+    await expect(page.locator('td:has-text("Dr. Kavya Menon")')).toBeVisible();
+    await page.fill('input[aria-label="Search referred candidates"]', 'Kavya');
+    await expect(page.locator('td:has-text("Dr. Kavya Menon")')).toBeVisible();
+    await page.selectOption('select[aria-label="Filter by referral stage"]', 'placed');
+    await expect(page.locator('text=No referred candidates match your current filter.')).toBeVisible();
+    await page.selectOption('select[aria-label="Filter by referral stage"]', '');
+
     await page.click('aside button:has-text("Overview")');
 
     // 3. Tab to Browse Candidates

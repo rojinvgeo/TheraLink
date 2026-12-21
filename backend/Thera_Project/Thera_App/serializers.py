@@ -1175,6 +1175,13 @@ class AdminRecruitmentRequestUpdateSerializer(serializers.ModelSerializer):
         fields = ['status', 'admin_notes']
 
 
+class AdminTherapistReferralUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TherapistReferral
+        fields = ['status', 'notes']
+
+
+
 class TherapistReferralSerializer(serializers.ModelSerializer):
     vacancy_title = serializers.CharField(source='vacancy.title', read_only=True, default='')
     status_label = serializers.SerializerMethodField()

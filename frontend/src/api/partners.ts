@@ -249,6 +249,7 @@ export interface TherapistReferralItem {
   status: 'referred' | 'application_received' | 'shortlisted' | 'interviewing' | 'selected' | 'placed' | 'closed';
   status_label: string;
   created_at: string;
+  updated_at: string;
 }
 
 export async function getPartnerVacancies(): Promise<PartnerShareVacancy[]> {

@@ -22,7 +22,9 @@ import {
   BookOpen,
   ShieldCheck,
   UserPlus,
-  Share2
+  Share2,
+  ClipboardList,
+  RefreshCw
 } from 'lucide-react';
 import { Card, Button, Input, Alert } from '../components/ui';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -48,7 +50,10 @@ import type {
 
 export default function PartnerDashboardPage(): ReactNode {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'referrals' | 'vacancies' | 'guidelines' | 'subscription' | 'profile'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'referrals' | 'tracker' | 'vacancies' | 'guidelines' | 'subscription' | 'profile'>('overview');
+  const [referralSearch, setReferralSearch] = useState('');
+  const [referralStageFilter, setReferralStageFilter] = useState('');
+  const [isRefreshingReferrals, setIsRefreshingReferrals] = useState(false);
   const [copiedReferral, setCopiedReferral] = useState(false);
   const [copiedVacancyId, setCopiedVacancyId] = useState<string | null>(null);
   const [sharedVacancyUrl, setSharedVacancyUrl] = useState<{ id: string; url: string } | null>(null);
@@ -218,6 +223,28 @@ export default function PartnerDashboardPage(): ReactNode {
       setIsSubmittingReferral(false);
     }
   };
+
+  const handleRefreshReferrals = async () => {
+    setIsRefreshingReferrals(true);
+    try {
+      const data = await getPartnerReferrals();
+      setReferrals(data);
+    } finally {
+      setIsRefreshingReferrals(false);
+    }
+  };
+
+  const filteredReferrals = referrals.filter(item => {
+    const matchesStage = referralStageFilter ? item.status === referralStageFilter : true;
+    const q = referralSearch.trim().toLowerCase();
+    const matchesSearch = !q || (
+      item.candidate_name.toLowerCase().includes(q) ||
+      item.candidate_email.toLowerCase().includes(q) ||
+      (item.vacancy_title || '').toLowerCase().includes(q) ||
+      (item.specialisation || '').toLowerCase().includes(q)
+    );
+    return matchesStage && matchesSearch;
+  });
 
   // Log out
   const handleLogout = () => {
@@ -395,6 +422,19 @@ export default function PartnerDashboardPage(): ReactNode {
           >
             <UserPlus size={18} />
             Refer a Therapist
+          </button>
+
+          <button
+            onClick={() => setActiveTab('tracker')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+              activeTab === 'tracker'
+                ? 'bg-teal-50 text-accent-teal'
+                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+            style={{ color: activeTab === 'tracker' ? 'var(--color-accent-teal, #0d9488)' : '', backgroundColor: activeTab === 'tracker' ? 'rgba(13, 148, 136, 0.08)' : '' }}
+          >
+            <ClipboardList size={18} />
+            Referred Candidates
           </button>
 
           <button
@@ -1186,6 +1226,142 @@ export default function PartnerDashboardPage(): ReactNode {
                         </span>
                       </div>
                     ))}
+                  </div>
+                </Card>
+              )}
+            </motion.div>
+          )}
+
+          {/* TAB: REFERRED CANDIDATES TRACKER */}
+          {activeTab === 'tracker' && (
+            <motion.div
+              key="tracker"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-6"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-bold font-display text-slate-900">Referred Candidates</h2>
+                  <p className="text-slate-500 text-sm mt-1">
+                    Track each referred therapist from submission through shortlisting, interview, selection, and placement.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRefreshReferrals}
+                  disabled={isRefreshingReferrals}
+                  className="flex items-center gap-1.5 shrink-0"
+                >
+                  <RefreshCw size={14} className={isRefreshingReferrals ? 'animate-spin' : ''} />
+                  Refresh
+                </Button>
+              </div>
+
+              <Card className="p-4 bg-white border border-slate-100 flex flex-col sm:flex-row gap-3">
+                <div className="flex-1 relative">
+                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    aria-label="Search referred candidates"
+                    placeholder="Search by candidate name, email, or vacancy..."
+                    value={referralSearch}
+                    onChange={(e) => setReferralSearch(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-800"
+                  />
+                </div>
+                <select
+                  aria-label="Filter by referral stage"
+                  value={referralStageFilter}
+                  onChange={(e) => setReferralStageFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-800"
+                >
+                  <option value="">All Stages</option>
+                  <option value="referred">Referred</option>
+                  <option value="application_received">Application Received</option>
+                  <option value="shortlisted">Shortlisted</option>
+                  <option value="interviewing">Interviewing</option>
+                  <option value="selected">Selected</option>
+                  <option value="placed">Placed</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </Card>
+
+              {filteredReferrals.length === 0 ? (
+                <Card className="p-8 text-center text-slate-500 text-sm">
+                  No referred candidates match your current filter.
+                </Card>
+              ) : (
+                <Card className="bg-white border border-slate-100 overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-slate-50 border-b border-slate-100 text-xs uppercase text-slate-500">
+                        <tr>
+                          <th className="px-5 py-3.5 font-bold">Candidate</th>
+                          <th className="px-5 py-3.5 font-bold">Target Vacancy</th>
+                          <th className="px-5 py-3.5 font-bold">Referred On</th>
+                          <th className="px-5 py-3.5 font-bold">Current Stage</th>
+                          <th className="px-5 py-3.5 font-bold">Pipeline Progress</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredReferrals.map(item => {
+                          const stages = ['referred', 'application_received', 'shortlisted', 'interviewing', 'selected', 'placed'];
+                          const currentIdx = stages.indexOf(item.status);
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/50">
+                              <td className="px-5 py-4">
+                                <div className="font-semibold text-slate-900">{item.candidate_name}</div>
+                                <div className="text-xs text-slate-500">{item.candidate_email}</div>
+                              </td>
+                              <td className="px-5 py-4 text-slate-700">
+                                {item.vacancy_title || 'General Talent Pool'}
+                              </td>
+                              <td className="px-5 py-4 text-xs text-slate-500">
+                                <div>{new Date(item.created_at).toLocaleDateString()}</div>
+                                {item.updated_at && (
+                                  <div className="text-[11px] text-slate-400">
+                                    Updated {new Date(item.updated_at).toLocaleDateString()}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-5 py-4">
+                                <span
+                                  className={`inline-flex px-2.5 py-1 rounded-full text-xs font-bold ${
+                                    item.status === 'placed'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : item.status === 'closed'
+                                        ? 'bg-slate-100 text-slate-600'
+                                        : 'bg-teal-50 text-teal-700'
+                                  }`}
+                                >
+                                  {item.status_label}
+                                </span>
+                              </td>
+                              <td className="px-5 py-4">
+                                <div className="flex items-center gap-1" title={item.status_label}>
+                                  {stages.map((s, idx) => (
+                                    <span
+                                      key={s}
+                                      className={`h-2 w-5 rounded-full ${
+                                        item.status === 'closed'
+                                          ? 'bg-slate-200'
+                                          : idx <= currentIdx
+                                            ? 'bg-teal-500'
+                                            : 'bg-slate-200'
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 </Card>
               )}

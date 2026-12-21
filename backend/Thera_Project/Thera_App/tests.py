@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from unittest.mock import patch, MagicMock
 from rest_framework.authtoken.models import Token
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile, Interview
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, CentreProfile, Interview, TherapistReferral
 from django.utils import timezone
 
 class InquiryAPITests(APITestCase):
@@ -2617,6 +2617,77 @@ class PartnerReferralStory112Tests(APITestCase):
         )
         self.assertEqual(dup_resp.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('candidate_email', dup_resp.data)
+
+
+class PartnerReferralStory113Tests(APITestCase):
+    def setUp(self):
+        self.partner_a_user = User.objects.create_user(
+            username='pa113@thera.in', email='pa113@thera.in', password='password123'
+        )
+        self.partner_a = PartnerProfile.objects.create(
+            user=self.partner_a_user, phone_number='9800000113', company_name='Partner A'
+        )
+        PartnerSubscription.objects.create(partner=self.partner_a, is_active=True)
+        self.token_a = Token.objects.get_or_create(user=self.partner_a_user)[0].key
+
+        self.partner_b_user = User.objects.create_user(
+            username='pb113@thera.in', email='pb113@thera.in', password='password123'
+        )
+        self.partner_b = PartnerProfile.objects.create(
+            user=self.partner_b_user, phone_number='9800000114', company_name='Partner B'
+        )
+        PartnerSubscription.objects.create(partner=self.partner_b, is_active=True)
+        self.token_b = Token.objects.get_or_create(user=self.partner_b_user)[0].key
+
+        self.therapist_user = User.objects.create_user(
+            username='ther113@thera.in', email='ther113@thera.in', password='password123',
+            first_name='Asha', last_name='Rao'
+        )
+        self.therapist = TherapistProfile.objects.create(
+            user=self.therapist_user, phone_number='9911223344', is_verified=True, verification_status='verified'
+        )
+        self.vacancy = Vacancy.objects.create(
+            title='OT Specialist', slug='ot-113', location='Pune',
+            employment_type='full_time', summary='OT role', status='active'
+        )
+        self.referral = TherapistReferral.objects.create(
+            partner=self.partner_a,
+            vacancy=self.vacancy,
+            candidate_name='Asha Rao',
+            candidate_email='ther113@thera.in',
+            candidate_phone='9911223344',
+            consent_confirmed=True,
+        )
+
+    def test_pipeline_sync_filtering_and_partner_isolation(self):
+        # JobApplication transitions automatically sync TherapistReferral.status
+        app = JobApplication.objects.create(
+            therapist=self.therapist,
+            vacancy=self.vacancy,
+            status='shortlisted',
+        )
+        self.referral.refresh_from_db()
+        self.assertEqual(self.referral.status, 'shortlisted')
+
+        app.status = 'joined'
+        app.save()
+        self.referral.refresh_from_db()
+        self.assertEqual(self.referral.status, 'placed')
+
+        # Partner A sees referral & can filter by status/search
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.token_a)
+        url = reverse('partner-referrals')
+        list_resp = self.client.get(url, {'status': 'placed', 'search': 'Asha'})
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_resp.data), 1)
+        self.assertEqual(list_resp.data[0]['status'], 'placed')
+
+        # Partner B cannot see Partner A's referrals
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.token_b)
+        b_resp = self.client.get(url)
+        self.assertEqual(b_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(b_resp.data), 0)
+
 
 
 

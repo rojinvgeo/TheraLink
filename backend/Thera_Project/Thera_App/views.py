@@ -40,6 +40,7 @@ from .serializers import (
     CentreBillingRenewSerializer, CentrePaymentVerifySerializer,
     RecruitmentRequestSerializer, AdminRecruitmentRequestUpdateSerializer,
     TherapistReferralSerializer,
+    AdminTherapistReferralUpdateSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -2272,9 +2273,12 @@ class PartnerReferralListCreateView(generics.ListCreateAPIView):
             partner=self.request.user.partner_profile
         ).select_related('vacancy', 'therapist', 'therapist__user')
         status_filter = (self.request.query_params.get('status') or '').strip()
+        vacancy_filter = (self.request.query_params.get('vacancy') or '').strip()
         search = (self.request.query_params.get('search') or '').strip()
         if status_filter:
             qs = qs.filter(status=status_filter)
+        if vacancy_filter:
+            qs = qs.filter(vacancy_id=vacancy_filter)
         if search:
             qs = qs.filter(
                 Q(candidate_name__icontains=search)
@@ -2307,6 +2311,23 @@ class PartnerActiveVacancyListView(APIView):
             for v in vacancies
         ]
         return Response(data, status=status.HTTP_200_OK)
+
+
+class AdminTherapistReferralListView(generics.ListAPIView):
+    permission_classes = [IsAdminUser]
+    serializer_class = TherapistReferralSerializer
+    queryset = TherapistReferral.objects.select_related('partner', 'vacancy', 'therapist', 'therapist__user').order_by('-created_at')
+
+
+class AdminTherapistReferralDetailView(generics.RetrieveUpdateAPIView):
+    permission_classes = [IsAdminUser]
+    queryset = TherapistReferral.objects.select_related('partner', 'vacancy', 'therapist', 'therapist__user')
+
+    def get_serializer_class(self):
+        if self.request.method in ('PATCH', 'PUT'):
+            return AdminTherapistReferralUpdateSerializer
+        return TherapistReferralSerializer
+
 
 
 
