@@ -82,7 +82,7 @@ export function SiteHeader(): ReactNode {
       </div>
 
       {/* Desktop Navigation */}
-      <nav className="desktop-nav" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
+      <nav className="desktop-nav hidden xl:flex items-center" style={{ gap: 'var(--space-6)' }}>
         <div style={{ display: 'flex', gap: 'var(--space-4)' }}>
           {navItems.map((item) => (
             <NavLink
@@ -114,7 +114,7 @@ export function SiteHeader(): ReactNode {
 
       {/* Mobile Toggle Button */}
       <button 
-        className="mobile-nav-toggle"
+        className="mobile-nav-toggle flex xl:hidden items-center justify-center"
         onClick={toggleMenu}
         aria-label="Toggle navigation menu"
         style={{
@@ -122,9 +122,6 @@ export function SiteHeader(): ReactNode {
           backgroundColor: 'transparent',
           cursor: 'pointer',
           padding: 'var(--space-1)',
-          display: 'none',
-          alignItems: 'center',
-          justifyContent: 'center'
         }}
       >
         {isOpen ? <X size={24} color="var(--color-text-primary)" /> : <Menu size={24} color="var(--color-text-primary)" />}
@@ -197,14 +194,6 @@ export function SiteHeader(): ReactNode {
 
       {/* Layout media query classes injection helper */}
       <style>{`
-        @media (max-width: 1180px) {
-          .desktop-nav {
-            display: none !important;
-          }
-          .mobile-nav-toggle {
-            display: flex !important;
-          }
-        }
         .nav-link {
           position: relative;
         }

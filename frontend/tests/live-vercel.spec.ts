@@ -63,10 +63,10 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
 
   test('supports mobile navigation drawer and avoids horizontal overflow on live site', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(LIVE_URL, { waitUntil: 'domcontentloaded' });
+    await page.goto(LIVE_URL, { waitUntil: 'load', timeout: 45000 });
 
     const menuButton = page.getByRole('button', { name: 'Toggle navigation menu' });
-    await expect(menuButton).toBeVisible();
+    await expect(menuButton).toBeVisible({ timeout: 15000 });
     await menuButton.click();
 
     const mobileAboutLink = page.locator('header nav').getByRole('link', { name: 'About', exact: true }).last();
