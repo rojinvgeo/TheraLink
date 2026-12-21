@@ -50,9 +50,26 @@ test.describe('Recruitment Partner Dashboard MVP Actions', () => {
     // Verify redirected straight to Dashboard
     await expect(page).toHaveURL('/partner/dashboard', { timeout: 15000 });
 
-    // 2. Validate Dashboard Overview Tab details
+    // 2. Validate Dashboard Overview Tab details & Story 11.1 Referral Link / Guidelines
     const welcomeHeading = page.locator('h1:has-text("Welcome back")');
     await expect(welcomeHeading).toBeVisible();
+
+    const referralBadge = page.getByTestId('partner-referral-code');
+    await expect(referralBadge).toBeVisible();
+    const referralCode = (await referralBadge.textContent())?.trim() || '';
+    expect(referralCode).toMatch(/^TLP-[A-Z0-9]+$/);
+
+    const referralInput = page.getByLabel('Personal Referral Link');
+    await expect(referralInput).toHaveValue(new RegExp(`/therapist/register\\?ref=${referralCode}$`));
+
+    await page.click('button:has-text("Copy Link")');
+    await expect(page.locator('button:has-text("Copied!")')).toBeVisible();
+
+    await page.click('aside button:has-text("Programme Guidelines")');
+    await expect(page.locator('h2:has-text("Referral Programme Guidelines")')).toBeVisible();
+    await expect(page.locator('text=1. Eligible Referrals')).toBeVisible();
+    await expect(page.locator('text=2. Candidate Consent Rules')).toBeVisible();
+    await page.click('aside button:has-text("Overview")');
 
     // 3. Tab to Browse Candidates
     await page.click('button:has-text("Browse Candidates")');

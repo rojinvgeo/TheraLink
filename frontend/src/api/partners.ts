@@ -139,6 +139,8 @@ export interface PartnerDashboardOverview {
     company_name: string;
     name: string;
     email: string;
+    referral_code?: string;
+    referral_path?: string;
   };
   subscription: {
     plan_name: string;

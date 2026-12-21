@@ -2458,6 +2458,78 @@ class CentreBillingAndRequestsTests(APITestCase):
         self.assertEqual(admin_patch.data['status'], 'sourcing')
 
 
+class PartnerReferralStory111Tests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='refpartner@thera.in',
+            email='refpartner@thera.in',
+            password='password123',
+            first_name='Riya',
+            last_name='Partner',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.user,
+            phone_number='9876543210',
+            company_name='Riya Talent Partners',
+        )
+        PartnerSubscription.objects.create(
+            partner=self.partner,
+            is_active=True,
+        )
+        token, _ = Token.objects.get_or_create(user=self.user)
+        self.partner_token = token.key
+
+    def test_partner_gets_unique_referral_code_and_overview_exposes_it(self):
+        self.assertTrue(self.partner.referral_code.startswith('TLP-'))
+        self.assertEqual(len(self.partner.referral_code), 10)
+
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.partner_token)
+        resp = self.client.get(reverse('partner-dashboard-overview'))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['partner']['referral_code'], self.partner.referral_code)
+        self.assertEqual(
+            resp.data['partner']['referral_path'],
+            f"/therapist/register?ref={self.partner.referral_code}",
+        )
+
+    def test_therapist_registration_and_inquiry_capture_referral_code(self):
+        reg_resp = self.client.post(
+            reverse('therapist-register'),
+            {
+                'name': 'Referred Therapist',
+                'email': 'referred-therapist@thera.in',
+                'phone_number': '9988776655',
+                'password': 'password123',
+                'confirm_password': 'password123',
+                'otp_channel': 'email',
+                'referral_code': self.partner.referral_code.lower(),
+            },
+            format='json',
+        )
+        self.assertEqual(reg_resp.status_code, status.HTTP_201_CREATED)
+        therapist = TherapistProfile.objects.get(user__email='referred-therapist@thera.in')
+        self.assertEqual(therapist.referred_by, self.partner)
+        self.assertEqual(therapist.referral_code_used, self.partner.referral_code)
+
+        inq_resp = self.client.post(
+            reverse('inquiry-create'),
+            {
+                'inquiry_type': 'therapist',
+                'name': 'Referred Inquiry',
+                'email': 'referred-inq@thera.in',
+                'message': 'Interested via referral link',
+                'consent': True,
+                'referral_code': self.partner.referral_code,
+            },
+            format='json',
+        )
+        self.assertEqual(inq_resp.status_code, status.HTTP_201_CREATED)
+        inquiry = Inquiry.objects.get(pk=inq_resp.data['id'])
+        self.assertEqual(inquiry.referred_by, self.partner)
+        self.assertEqual(inquiry.referral_code_used, self.partner.referral_code)
+
+
+
 
 
 

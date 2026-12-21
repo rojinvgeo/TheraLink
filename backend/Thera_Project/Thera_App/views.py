@@ -497,6 +497,9 @@ class PartnerDashboardOverviewView(APIView):
             delta = sub.expiry_date - timezone.now()
             days_remaining = max(0, delta.days)
             
+        if not partner.referral_code:
+            partner.save(update_fields=['referral_code'])
+
         requests_qs = partner.candidate_requests.all()
         pending_count = requests_qs.filter(status='pending').count()
         approved_count = requests_qs.filter(status='approved').count()
@@ -505,7 +508,9 @@ class PartnerDashboardOverviewView(APIView):
             "partner": {
                 "company_name": partner.company_name,
                 "name": f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username,
-                "email": request.user.email
+                "email": request.user.email,
+                "referral_code": partner.referral_code,
+                "referral_path": f"/therapist/register?ref={partner.referral_code}",
             },
             "subscription": {
                 "plan_name": sub.plan_name,

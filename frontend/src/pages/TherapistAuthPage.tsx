@@ -1,6 +1,6 @@
 import type { ReactNode, FormEvent } from 'react';
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { UserCheck, Mail, Phone, Lock, KeyRound, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Card, Button, Input, Select, Alert, Badge } from '../components/ui';
 import {
@@ -17,6 +17,11 @@ interface TherapistAuthPageProps {
 export default function TherapistAuthPage({ initialMode = 'register' }: TherapistAuthPageProps): ReactNode {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const refParam = searchParams.get('ref')?.trim() || '';
+  const [referralCode, setReferralCode] = useState<string>(
+    () => refParam || localStorage.getItem('theralink_referral_code') || ''
+  );
   const [mode, setMode] = useState<'login' | 'register' | 'verify'>(initialMode);
 
   // Form fields
@@ -34,6 +39,13 @@ export default function TherapistAuthPage({ initialMode = 'register' }: Therapis
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (refParam) {
+      localStorage.setItem('theralink_referral_code', refParam);
+      setReferralCode(refParam);
+    }
+  }, [refParam]);
 
   useEffect(() => {
     const state = location.state as { needsVerification?: boolean; email?: string } | null;
@@ -88,6 +100,7 @@ export default function TherapistAuthPage({ initialMode = 'register' }: Therapis
         password,
         confirm_password: confirmPassword,
         otp_channel: otpChannel,
+        referral_code: referralCode || undefined,
       });
       localStorage.setItem('theralink_therapist_email', res.user.email);
       setDevOtpHint(res.debug_otp || null);

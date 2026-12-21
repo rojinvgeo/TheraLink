@@ -21,6 +21,14 @@ export default function ContactPage(): ReactNode {
   const typeParam = searchParams.get('type');
   const vacancyParam = searchParams.get('vacancy');
   const planParam = searchParams.get('plan');
+  const refParam = searchParams.get('ref')?.trim() || '';
+  const referralCode = refParam || localStorage.getItem('theralink_referral_code') || '';
+
+  useEffect(() => {
+    if (refParam) {
+      localStorage.setItem('theralink_referral_code', refParam);
+    }
+  }, [refParam]);
 
   const getVacancyDisplayName = (slug: string) => {
     switch (slug) {
@@ -133,6 +141,7 @@ export default function ContactPage(): ReactNode {
         message,
         consent,
         vacancy_context: vacancyParam || undefined,
+        referral_code: referralCode || undefined,
       });
 
       setIsSubmitting(false);

@@ -8,16 +8,27 @@ class VacancySerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
+def _resolve_partner_by_referral_code(code):
+    """Return matching PartnerProfile for a referral code, or None."""
+    cleaned = (code or '').strip().upper()
+    if not cleaned:
+        return None
+    return PartnerProfile.objects.filter(referral_code__iexact=cleaned).first()
+
+
 class InquirySerializer(serializers.ModelSerializer):
+    referral_code = serializers.CharField(max_length=20, required=False, allow_blank=True, write_only=True)
+
     class Meta:
         model = Inquiry
         fields = [
             'id', 'inquiry_type', 'status', 'name', 'email', 'phone',
             'organization_name', 'role_or_profession', 'location',
             'preferred_contact_method', 'therapist_type_needed', 'message',
-            'consent', 'vacancy', 'vacancy_context', 'created_at'
+            'consent', 'vacancy', 'vacancy_context', 'referral_code',
+            'referral_code_used', 'created_at'
         ]
-        read_only_fields = ['id', 'status', 'vacancy', 'created_at']
+        read_only_fields = ['id', 'status', 'vacancy', 'referral_code_used', 'created_at']
 
     def validate(self, attrs):
         email = attrs.get('email')
@@ -29,6 +40,12 @@ class InquirySerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        referral_code = validated_data.pop('referral_code', '')
+        partner = _resolve_partner_by_referral_code(referral_code)
+        if partner:
+            validated_data['referred_by'] = partner
+            validated_data['referral_code_used'] = partner.referral_code
+
         # Automatically try to link to Vacancy if vacancy_context is provided
         vacancy_context = validated_data.get('vacancy_context')
         if vacancy_context:
@@ -212,6 +229,7 @@ class TherapistRegisterSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, min_length=6)
     confirm_password = serializers.CharField(write_only=True)
     otp_channel = serializers.ChoiceField(choices=['email', 'phone'], default='email', required=False)
+    referral_code = serializers.CharField(max_length=20, required=False, allow_blank=True, write_only=True)
 
     def validate_email(self, value):
         if User.objects.filter(email__iexact=value.strip()).exists():
@@ -240,11 +258,14 @@ class TherapistRegisterSerializer(serializers.Serializer):
             first_name=first_name,
             last_name=last_name,
         )
+        partner = _resolve_partner_by_referral_code(validated_data.get('referral_code', ''))
         TherapistProfile.objects.create(
             user=user,
             phone_number=phone_number,
             is_verified=False,
             verification_status='unverified',
+            referred_by=partner,
+            referral_code_used=partner.referral_code if partner else None,
         )
         return user
 

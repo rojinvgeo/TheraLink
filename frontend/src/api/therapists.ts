@@ -23,6 +23,7 @@ export interface TherapistRegisterInput {
   password: string;
   confirm_password: string;
   otp_channel?: 'email' | 'phone';
+  referral_code?: string;
 }
 
 export interface TherapistRegisterResponse {

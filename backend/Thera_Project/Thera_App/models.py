@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from django.db import models
 from django.core.exceptions import ValidationError
@@ -101,6 +102,8 @@ class Inquiry(models.Model):
     # Vacancy context (both foreign key relationship and text fallback context)
     vacancy = models.ForeignKey(Vacancy, on_delete=models.SET_NULL, blank=True, null=True, related_name='inquiries')
     vacancy_context = models.CharField(max_length=255, blank=True, null=True)
+    referred_by = models.ForeignKey('PartnerProfile', on_delete=models.SET_NULL, blank=True, null=True, related_name='referred_inquiries')
+    referral_code_used = models.CharField(max_length=20, blank=True, null=True)
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -118,18 +121,32 @@ class Inquiry(models.Model):
         return f"{self.name} - {self.get_inquiry_type_display()} ({self.status})"
 
 
+def generate_partner_referral_code():
+    """Generate a unique TLP-XXXXXX referral code for a recruitment partner."""
+    return f"TLP-{secrets.token_hex(3).upper()}"
+
+
 class PartnerProfile(models.Model):
     user = models.OneToOneField('auth.User', on_delete=models.CASCADE, related_name='partner_profile')
     phone_number = models.CharField(max_length=50)
     company_name = models.CharField(max_length=255)
     website = models.CharField(max_length=255, blank=True, null=True)
     country = models.CharField(max_length=100, default='India')
+    referral_code = models.CharField(max_length=20, unique=True, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         verbose_name = "Recruitment Partner Details"
         verbose_name_plural = "Recruitment Partner Details"
+
+    def save(self, *args, **kwargs):
+        if not self.referral_code:
+            code = generate_partner_referral_code()
+            while PartnerProfile.objects.filter(referral_code=code).exists():
+                code = generate_partner_referral_code()
+            self.referral_code = code
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.company_name} ({self.user.email})"
@@ -338,6 +355,14 @@ class TherapistProfile(models.Model):
     verification_notes = models.TextField(blank=True, null=True)
     is_verified = models.BooleanField(default=False)
     verified_at = models.DateTimeField(blank=True, null=True)
+    referred_by = models.ForeignKey(
+        PartnerProfile,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='referred_therapists',
+    )
+    referral_code_used = models.CharField(max_length=20, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

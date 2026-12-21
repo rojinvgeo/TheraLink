@@ -13,6 +13,7 @@ export interface InquiryInput {
   message: string;
   consent: boolean;
   vacancy_context?: string;
+  referral_code?: string;
 }
 
 export interface InquiryResponse {

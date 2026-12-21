@@ -15,7 +15,12 @@ import {
   AlertTriangle,
   Clock,
   ExternalLink,
-  ChevronRight
+  ChevronRight,
+  Copy,
+  Check,
+  Link2,
+  BookOpen,
+  ShieldCheck
 } from 'lucide-react';
 import { Card, Button, Input, Alert } from '../components/ui';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -36,7 +41,8 @@ import type {
 
 export default function PartnerDashboardPage(): ReactNode {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'subscription' | 'profile'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'guidelines' | 'subscription' | 'profile'>('overview');
+  const [copiedReferral, setCopiedReferral] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,6 +114,16 @@ export default function PartnerDashboardPage(): ReactNode {
   // Unique lists for filters
   const jobRoles = Array.from(new Set(candidates.map(c => c.job_role)));
   const locations = Array.from(new Set(candidates.map(c => c.location)));
+
+  const handleCopyReferralLink = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      // Fallback ignored in restricted contexts
+    }
+    setCopiedReferral(true);
+    setTimeout(() => setCopiedReferral(false), 2500);
+  };
 
   // Log out
   const handleLogout = () => {
@@ -275,6 +291,19 @@ export default function PartnerDashboardPage(): ReactNode {
           </button>
 
           <button
+            onClick={() => setActiveTab('guidelines')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+              activeTab === 'guidelines'
+                ? 'bg-teal-50 text-accent-teal'
+                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+            style={{ color: activeTab === 'guidelines' ? 'var(--color-accent-teal, #0d9488)' : '', backgroundColor: activeTab === 'guidelines' ? 'rgba(13, 148, 136, 0.08)' : '' }}
+          >
+            <BookOpen size={18} />
+            Programme Guidelines
+          </button>
+
+          <button
             onClick={() => setActiveTab('subscription')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
               activeTab === 'subscription'
@@ -371,6 +400,61 @@ export default function PartnerDashboardPage(): ReactNode {
                   </div>
                 </Card>
               </div>
+
+              {/* Personal Referral ID & Link Card */}
+              {overview.partner.referral_code && (() => {
+                const referralUrl = `${window.location.origin}${overview.partner.referral_path || `/therapist/register?ref=${overview.partner.referral_code}`}`;
+                return (
+                  <Card className="p-6 border border-teal-100 bg-teal-50/40 space-y-4">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Link2 size={18} className="text-teal-700" />
+                          <h3 className="font-display font-bold text-lg text-slate-900">Your Personal Referral Link</h3>
+                          <span
+                            data-testid="partner-referral-code"
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800 border border-teal-200"
+                          >
+                            {overview.partner.referral_code}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          Share this link with therapists. Anyone who registers or submits an inquiry through it is automatically credited to your partner account.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setActiveTab('guidelines')}
+                        className="shrink-0 flex items-center gap-1.5"
+                      >
+                        <BookOpen size={14} />
+                        Programme Guidelines
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        aria-label="Personal Referral Link"
+                        value={referralUrl}
+                        className="flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-700 select-all"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleCopyReferralLink(referralUrl)}
+                        className="flex items-center justify-center gap-1.5 shrink-0"
+                      >
+                        {copiedReferral ? <Check size={14} /> : <Copy size={14} />}
+                        {copiedReferral ? 'Copied!' : 'Copy Link'}
+                      </Button>
+                    </div>
+                  </Card>
+                );
+              })()}
 
               {/* Quick Subscription Overview Banner */}
               <Card className="p-6 border border-slate-100 bg-white space-y-4">
@@ -820,6 +904,74 @@ export default function PartnerDashboardPage(): ReactNode {
                   </Button>
                 </div>
               </Card>
+            </motion.div>
+          )}
+
+          {/* TAB: PROGRAMME GUIDELINES */}
+          {activeTab === 'guidelines' && (
+            <motion.div
+              key="guidelines"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-6"
+            >
+              <div>
+                <h2 className="text-2xl font-bold font-display text-slate-900">Referral Programme Guidelines</h2>
+                <p className="text-slate-500 text-sm mt-1">
+                  Plain-English rules covering eligible referrals, candidate consent, commission structure, and payout timelines.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <Card className="p-6 bg-white border border-slate-100 space-y-3">
+                  <div className="flex items-center gap-2 text-teal-700 font-bold text-sm">
+                    <ShieldCheck size={18} />
+                    1. Eligible Referrals
+                  </div>
+                  <ul className="text-sm text-slate-600 space-y-2 list-disc pl-5">
+                    <li>Qualified Speech-Language Pathologists, Occupational Therapists, Physiotherapists, Psychologists, and Special Educators.</li>
+                    <li>Therapists must register via your personal referral link or be submitted with your Referral ID ({overview?.partner.referral_code || 'TLP-XXXXXX'}).</li>
+                    <li>Self-referrals or duplicate submissions for already-placed candidates are not eligible.</li>
+                  </ul>
+                </Card>
+
+                <Card className="p-6 bg-white border border-slate-100 space-y-3">
+                  <div className="flex items-center gap-2 text-teal-700 font-bold text-sm">
+                    <UserCheck size={18} />
+                    2. Candidate Consent Rules
+                  </div>
+                  <ul className="text-sm text-slate-600 space-y-2 list-disc pl-5">
+                    <li>Explicit candidate consent is mandatory before sharing resumes, phone numbers, or personal details.</li>
+                    <li>Therapists registering directly via your link confirm consent during sign-up.</li>
+                    <li>Direct partner-submitted referrals require documented consent confirmation at submission.</li>
+                  </ul>
+                </Card>
+
+                <Card className="p-6 bg-white border border-slate-100 space-y-3">
+                  <div className="flex items-center gap-2 text-teal-700 font-bold text-sm">
+                    <Briefcase size={18} />
+                    3. Commission Structure
+                  </div>
+                  <ul className="text-sm text-slate-600 space-y-2 list-disc pl-5">
+                    <li>Commissions are earned when a referred therapist reaches <strong>Successful Placement</strong> at a partner centre.</li>
+                    <li>Standard placement reward is calculated per verified joining as defined in your active Partner Plan.</li>
+                    <li>Track every referred candidate's stage from application to placement in your Partner Dashboard.</li>
+                  </ul>
+                </Card>
+
+                <Card className="p-6 bg-white border border-slate-100 space-y-3">
+                  <div className="flex items-center gap-2 text-teal-700 font-bold text-sm">
+                    <Clock size={18} />
+                    4. Payout Timelines
+                  </div>
+                  <ul className="text-sm text-slate-600 space-y-2 list-disc pl-5">
+                    <li>Commissions move from Pending Verification to Eligible once joining is confirmed by the centre.</li>
+                    <li>Once your eligible balance meets the minimum threshold, submit a payout request via bank transfer or UPI.</li>
+                    <li>Approved payout requests are settled within 7–10 business days.</li>
+                  </ul>
+                </Card>
+              </div>
             </motion.div>
           )}
 
