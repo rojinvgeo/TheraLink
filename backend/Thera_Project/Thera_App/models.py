@@ -730,6 +730,55 @@ class RecruitmentRequest(models.Model):
         return f"{self.centre.centre_name}: {self.role} x{self.headcount} ({self.status})"
 
 
+class TherapistReferral(models.Model):
+    STATUS_CHOICES = [
+        ('referred', 'Referred'),
+        ('application_received', 'Application Received'),
+        ('shortlisted', 'Shortlisted'),
+        ('interviewing', 'Interviewing'),
+        ('selected', 'Selected'),
+        ('placed', 'Placed'),
+        ('closed', 'Closed'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    partner = models.ForeignKey(PartnerProfile, on_delete=models.CASCADE, related_name='referrals')
+    therapist = models.ForeignKey(
+        TherapistProfile,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='partner_referrals',
+    )
+    vacancy = models.ForeignKey(
+        Vacancy,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='partner_referrals',
+    )
+    candidate_name = models.CharField(max_length=255)
+    candidate_email = models.EmailField()
+    candidate_phone = models.CharField(max_length=50)
+    specialisation = models.CharField(max_length=255, blank=True, default='')
+    experience_years = models.PositiveIntegerField(default=0)
+    resume = models.FileField(upload_to='referrals/resumes/', blank=True, null=True)
+    notes = models.TextField(blank=True, default='')
+    consent_confirmed = models.BooleanField(default=False)
+    consent_proof = models.CharField(max_length=255, blank=True, default='')
+    consent_timestamp = models.DateTimeField(blank=True, null=True)
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='referred')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.candidate_name} via {self.partner.company_name} ({self.status})"
+
+
+
 
 
 

@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -1173,6 +1173,89 @@ class AdminRecruitmentRequestUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = RecruitmentRequest
         fields = ['status', 'admin_notes']
+
+
+class TherapistReferralSerializer(serializers.ModelSerializer):
+    vacancy_title = serializers.CharField(source='vacancy.title', read_only=True, default='')
+    status_label = serializers.SerializerMethodField()
+    resume_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TherapistReferral
+        fields = [
+            'id',
+            'partner',
+            'therapist',
+            'vacancy',
+            'vacancy_title',
+            'candidate_name',
+            'candidate_email',
+            'candidate_phone',
+            'specialisation',
+            'experience_years',
+            'resume',
+            'resume_url',
+            'notes',
+            'consent_confirmed',
+            'consent_proof',
+            'consent_timestamp',
+            'status',
+            'status_label',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'partner', 'therapist', 'consent_timestamp', 'status', 'created_at', 'updated_at']
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+    def get_resume_url(self, obj):
+        if obj.resume:
+            request = self.context.get('request')
+            return request.build_absolute_uri(obj.resume.url) if request else obj.resume.url
+        return None
+
+    def validate(self, attrs):
+        if not attrs.get('consent_confirmed'):
+            raise serializers.ValidationError({
+                'consent_confirmed': 'Explicit candidate consent is required before submitting a referral.'
+            })
+
+        request = self.context.get('request')
+        partner = getattr(getattr(request, 'user', None), 'partner_profile', None)
+        email = (attrs.get('candidate_email') or '').strip().lower()
+        vacancy = attrs.get('vacancy')
+
+        if partner and email:
+            dup_qs = TherapistReferral.objects.filter(partner=partner, candidate_email__iexact=email)
+            if vacancy:
+                if dup_qs.filter(vacancy=vacancy).exists():
+                    raise serializers.ValidationError({
+                        'candidate_email': 'This candidate has already been referred for this vacancy.'
+                    })
+            elif dup_qs.exclude(status='closed').exists():
+                raise serializers.ValidationError({
+                    'candidate_email': 'An active referral for this candidate email already exists.'
+                })
+
+        attrs['candidate_email'] = email
+        return attrs
+
+    def create(self, validated_data):
+        from django.utils import timezone
+
+        request = self.context.get('request')
+        partner = request.user.partner_profile
+        therapist = TherapistProfile.objects.filter(
+            user__email__iexact=validated_data['candidate_email']
+        ).first()
+        return TherapistReferral.objects.create(
+            partner=partner,
+            therapist=therapist,
+            consent_timestamp=timezone.now(),
+            **validated_data,
+        )
+
 
 
 

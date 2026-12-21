@@ -69,6 +69,29 @@ test.describe('Recruitment Partner Dashboard MVP Actions', () => {
     await expect(page.locator('h2:has-text("Referral Programme Guidelines")')).toBeVisible();
     await expect(page.locator('text=1. Eligible Referrals')).toBeVisible();
     await expect(page.locator('text=2. Candidate Consent Rules')).toBeVisible();
+
+    // Story 11.2: Share Vacancies & Refer a Therapist with consent enforcement
+    await page.click('aside button:has-text("Share Vacancies")');
+    await expect(page.locator('h2:has-text("Share Active Vacancies")')).toBeVisible();
+    const shareVacBtn = page.locator('button:has-text("Share Vacancy")').first();
+    if (await shareVacBtn.isVisible()) {
+      await shareVacBtn.click();
+      await expect(page.getByLabel('Shared Vacancy Link')).toHaveValue(new RegExp(`ref=${referralCode}`));
+    }
+
+    await page.click('aside button:has-text("Refer a Therapist")');
+    await expect(page.locator('h2:has-text("Refer a Therapist")')).toBeVisible();
+    await page.fill('input[placeholder="e.g. Dr. Priya Nair"]', 'Dr. Kavya Menon');
+    await page.fill('input[placeholder="priya@example.com"]', `kavya-${Date.now()}@test.com`);
+    await page.fill('input[placeholder="+91 9876543210"]', '9876501234');
+    // Submit without consent -> blocked
+    await page.click('button:has-text("Submit Referral")');
+    await expect(page.locator('text=Explicit candidate consent is required')).toBeVisible();
+    // Confirm consent -> succeeds
+    await page.locator('label:has-text("Candidate Consent Confirmation") input[type="checkbox"]').check();
+    await page.click('button:has-text("Submit Referral")');
+    await expect(page.locator('text=Referral submitted for Dr. Kavya Menon')).toBeVisible({ timeout: 10000 });
+
     await page.click('aside button:has-text("Overview")');
 
     // 3. Tab to Browse Candidates

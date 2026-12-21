@@ -2529,6 +2529,97 @@ class PartnerReferralStory111Tests(APITestCase):
         self.assertEqual(inquiry.referral_code_used, self.partner.referral_code)
 
 
+class PartnerReferralStory112Tests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='ref112@thera.in',
+            email='ref112@thera.in',
+            password='password123',
+            first_name='Maya',
+            last_name='Partner',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.user,
+            phone_number='9876500112',
+            company_name='Maya Talent',
+        )
+        PartnerSubscription.objects.create(partner=self.partner, is_active=True)
+        token, _ = Token.objects.get_or_create(user=self.user)
+        self.partner_token = token.key
+
+        self.vacancy = Vacancy.objects.create(
+            title='Pediatric SLP',
+            slug='pediatric-slp-112',
+            location='Bengaluru',
+            employment_type='full_time',
+            summary='Pediatric speech role.',
+            status='active',
+        )
+
+    def test_share_vacancies_and_consent_enforced_referral_submission(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.partner_token)
+
+        vac_resp = self.client.get(reverse('partner-vacancies'))
+        self.assertEqual(vac_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(
+            v['id'] == str(self.vacancy.id)
+            and f"ref={self.partner.referral_code}" in v['share_path']
+            for v in vac_resp.data
+        ))
+
+        referrals_url = reverse('partner-referrals')
+        # Blocked without consent
+        no_consent = self.client.post(
+            referrals_url,
+            {
+                'candidate_name': 'Priya Nair',
+                'candidate_email': 'priya112@thera.in',
+                'candidate_phone': '9900112233',
+                'specialisation': 'Speech Therapy',
+                'experience_years': 3,
+                'vacancy': str(self.vacancy.id),
+                'consent_confirmed': False,
+            },
+            format='json',
+        )
+        self.assertEqual(no_consent.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('consent_confirmed', no_consent.data)
+
+        # Succeeds with consent
+        ok_resp = self.client.post(
+            referrals_url,
+            {
+                'candidate_name': 'Priya Nair',
+                'candidate_email': 'priya112@thera.in',
+                'candidate_phone': '9900112233',
+                'specialisation': 'Speech Therapy',
+                'experience_years': 3,
+                'vacancy': str(self.vacancy.id),
+                'consent_confirmed': True,
+            },
+            format='json',
+        )
+        self.assertEqual(ok_resp.status_code, status.HTTP_201_CREATED)
+        self.assertIsNotNone(ok_resp.data['consent_timestamp'])
+        self.assertEqual(ok_resp.data['status'], 'referred')
+
+        # Duplicate referral for same vacancy blocked
+        dup_resp = self.client.post(
+            referrals_url,
+            {
+                'candidate_name': 'Priya Nair',
+                'candidate_email': 'priya112@thera.in',
+                'candidate_phone': '9900112233',
+                'vacancy': str(self.vacancy.id),
+                'consent_confirmed': True,
+            },
+            format='json',
+        )
+        self.assertEqual(dup_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('candidate_email', dup_resp.data)
+
+
+
 
 
 

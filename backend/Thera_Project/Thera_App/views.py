@@ -4,6 +4,7 @@ from rest_framework import generics, status, viewsets
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.utils import timezone
 from django.db import IntegrityError
 from django.db.models import Q
@@ -16,7 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
@@ -38,6 +39,7 @@ from .serializers import (
     CentreSubscriptionSerializer, CentrePaymentSerializer,
     CentreBillingRenewSerializer, CentrePaymentVerifySerializer,
     RecruitmentRequestSerializer, AdminRecruitmentRequestUpdateSerializer,
+    TherapistReferralSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -2258,6 +2260,54 @@ class AdminRecruitmentRequestDetailView(generics.RetrieveUpdateAPIView):
         if self.request.method in ('PATCH', 'PUT'):
             return AdminRecruitmentRequestUpdateSerializer
         return RecruitmentRequestSerializer
+
+
+class PartnerReferralListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsSubscribedPartner]
+    serializer_class = TherapistReferralSerializer
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get_queryset(self):
+        qs = TherapistReferral.objects.filter(
+            partner=self.request.user.partner_profile
+        ).select_related('vacancy', 'therapist', 'therapist__user')
+        status_filter = (self.request.query_params.get('status') or '').strip()
+        search = (self.request.query_params.get('search') or '').strip()
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        if search:
+            qs = qs.filter(
+                Q(candidate_name__icontains=search)
+                | Q(candidate_email__icontains=search)
+                | Q(specialisation__icontains=search)
+                | Q(vacancy__title__icontains=search)
+            )
+        return qs
+
+
+class PartnerActiveVacancyListView(APIView):
+    permission_classes = [IsSubscribedPartner]
+
+    def get(self, request, *args, **kwargs):
+        partner = request.user.partner_profile
+        if not partner.referral_code:
+            partner.save(update_fields=['referral_code'])
+        vacancies = Vacancy.objects.filter(status='active').order_by('-is_featured', '-created_at')
+        data = [
+            {
+                'id': str(v.id),
+                'title': v.title,
+                'slug': v.slug,
+                'location': v.location,
+                'employment_type': v.employment_type,
+                'salary_range': v.salary_range,
+                'summary': v.summary,
+                'share_path': f"/therapist/register?ref={partner.referral_code}&vacancy={v.slug or v.id}",
+            }
+            for v in vacancies
+        ]
+        return Response(data, status=status.HTTP_200_OK)
+
 
 
 

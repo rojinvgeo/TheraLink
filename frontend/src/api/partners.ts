@@ -221,5 +221,59 @@ export async function updatePartnerProfile(data: PartnerProfileData): Promise<Pa
   });
 }
 
+export interface PartnerShareVacancy {
+  id: string;
+  title: string;
+  slug: string;
+  location: string;
+  employment_type: string;
+  salary_range: string;
+  summary: string;
+  share_path: string;
+}
+
+export interface TherapistReferralItem {
+  id: string;
+  vacancy: string | null;
+  vacancy_title: string;
+  candidate_name: string;
+  candidate_email: string;
+  candidate_phone: string;
+  specialisation: string;
+  experience_years: number;
+  resume_url: string | null;
+  notes: string;
+  consent_confirmed: boolean;
+  consent_proof: string;
+  consent_timestamp: string | null;
+  status: 'referred' | 'application_received' | 'shortlisted' | 'interviewing' | 'selected' | 'placed' | 'closed';
+  status_label: string;
+  created_at: string;
+}
+
+export async function getPartnerVacancies(): Promise<PartnerShareVacancy[]> {
+  return apiRequest<PartnerShareVacancy[]>('/partner/vacancies/', {
+    method: 'GET',
+  });
+}
+
+export async function getPartnerReferrals(filters?: { status?: string; search?: string }): Promise<TherapistReferralItem[]> {
+  const params = new URLSearchParams();
+  if (filters?.status) params.set('status', filters.status);
+  if (filters?.search) params.set('search', filters.search);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  return apiRequest<TherapistReferralItem[]>(`/partner/referrals/${qs}`, {
+    method: 'GET',
+  });
+}
+
+export async function createPartnerReferral(formData: FormData): Promise<TherapistReferralItem> {
+  return apiRequest<TherapistReferralItem>('/partner/referrals/', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+
 
 

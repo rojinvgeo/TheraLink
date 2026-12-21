@@ -69,6 +69,8 @@ from .views import (
     CentreRecruitmentRequestListCreateView,
     AdminRecruitmentRequestListView,
     AdminRecruitmentRequestDetailView,
+    PartnerReferralListCreateView,
+    PartnerActiveVacancyListView,
 )
 
 router = DefaultRouter()
@@ -93,6 +95,8 @@ urlpatterns = [
     path('partner/profile/', PartnerProfileUpdateView.as_view(), name='partner-profile-update'),
     path('partner/applications/', PartnerJobApplicationListView.as_view(), name='partner-applications'),
     path('partner/applications/<uuid:pk>/', PartnerJobApplicationDetailView.as_view(), name='partner-application-detail'),
+    path('partner/referrals/', PartnerReferralListCreateView.as_view(), name='partner-referrals'),
+    path('partner/vacancies/', PartnerActiveVacancyListView.as_view(), name='partner-vacancies'),
     path('admin/partners/', AdminPartnerListView.as_view(), name='admin-partners-list'),
     path('testimonials/', TestimonialListView.as_view(), name='testimonial-list'),
     path('partner-centres/', PartnerCentreListView.as_view(), name='partner-centre-list'),

@@ -20,7 +20,9 @@ import {
   Check,
   Link2,
   BookOpen,
-  ShieldCheck
+  ShieldCheck,
+  UserPlus,
+  Share2
 } from 'lucide-react';
 import { Card, Button, Input, Alert } from '../components/ui';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -30,19 +32,26 @@ import {
   getCandidateRequests, 
   createCandidateRequest, 
   getPartnerProfile, 
-  updatePartnerProfile
+  updatePartnerProfile,
+  getPartnerVacancies,
+  getPartnerReferrals,
+  createPartnerReferral
 } from '../api/partners';
 import type {
   Candidate,
   CandidateRequest,
   PartnerProfileData,
-  PartnerDashboardOverview
+  PartnerDashboardOverview,
+  PartnerShareVacancy,
+  TherapistReferralItem
 } from '../api/partners';
 
 export default function PartnerDashboardPage(): ReactNode {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'guidelines' | 'subscription' | 'profile'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'referrals' | 'vacancies' | 'guidelines' | 'subscription' | 'profile'>('overview');
   const [copiedReferral, setCopiedReferral] = useState(false);
+  const [copiedVacancyId, setCopiedVacancyId] = useState<string | null>(null);
+  const [sharedVacancyUrl, setSharedVacancyUrl] = useState<{ id: string; url: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +60,22 @@ export default function PartnerDashboardPage(): ReactNode {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [requests, setRequests] = useState<CandidateRequest[]>([]);
   const [profile, setProfile] = useState<PartnerProfileData | null>(null);
+  const [vacancies, setVacancies] = useState<PartnerShareVacancy[]>([]);
+  const [referrals, setReferrals] = useState<TherapistReferralItem[]>([]);
+
+  // Refer a Therapist form state
+  const [refName, setRefName] = useState('');
+  const [refEmail, setRefEmail] = useState('');
+  const [refPhone, setRefPhone] = useState('');
+  const [refSpecialisation, setRefSpecialisation] = useState('');
+  const [refExperience, setRefExperience] = useState('0');
+  const [refVacancyId, setRefVacancyId] = useState('');
+  const [refResume, setRefResume] = useState<File | null>(null);
+  const [refNotes, setRefNotes] = useState('');
+  const [refConsent, setRefConsent] = useState(false);
+  const [refError, setRefError] = useState<string | null>(null);
+  const [refSuccess, setRefSuccess] = useState<string | null>(null);
+  const [isSubmittingReferral, setIsSubmittingReferral] = useState(false);
 
   // Candidates Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -74,16 +99,20 @@ export default function PartnerDashboardPage(): ReactNode {
     setLoading(true);
     setError(null);
     try {
-      const [overviewData, candidatesData, requestsData, profileData] = await Promise.all([
+      const [overviewData, candidatesData, requestsData, profileData, vacanciesData, referralsData] = await Promise.all([
         getPartnerDashboardOverview(),
         getCandidates(),
         getCandidateRequests(),
-        getPartnerProfile()
+        getPartnerProfile(),
+        getPartnerVacancies().catch(() => []),
+        getPartnerReferrals().catch(() => [])
       ]);
       setOverview(overviewData);
       setCandidates(candidatesData);
       setRequests(requestsData);
       setProfile(profileData);
+      setVacancies(vacanciesData);
+      setReferrals(referralsData);
     } catch (err: any) {
       setError(err?.detail || err?.message || 'Failed to load dashboard data. Are you logged in?');
     } finally {
@@ -123,6 +152,71 @@ export default function PartnerDashboardPage(): ReactNode {
     }
     setCopiedReferral(true);
     setTimeout(() => setCopiedReferral(false), 2500);
+  };
+
+  const handleCopyVacancyLink = async (vacancy: PartnerShareVacancy) => {
+    const url = `${window.location.origin}${vacancy.share_path}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // Fallback ignored in restricted contexts
+    }
+    setSharedVacancyUrl({ id: vacancy.id, url });
+    setCopiedVacancyId(vacancy.id);
+    setTimeout(() => setCopiedVacancyId(null), 2500);
+  };
+
+  const handleReferralSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRefError(null);
+    setRefSuccess(null);
+
+    if (!refName.trim() || !refEmail.trim() || !refPhone.trim()) {
+      setRefError('Candidate name, email, and phone number are required.');
+      return;
+    }
+    if (!refConsent) {
+      setRefError('Explicit candidate consent is required before submitting a referral.');
+      return;
+    }
+
+    setIsSubmittingReferral(true);
+    try {
+      const formData = new FormData();
+      formData.append('candidate_name', refName.trim());
+      formData.append('candidate_email', refEmail.trim());
+      formData.append('candidate_phone', refPhone.trim());
+      formData.append('specialisation', refSpecialisation.trim());
+      formData.append('experience_years', String(Math.max(0, parseInt(refExperience || '0', 10) || 0)));
+      if (refVacancyId) formData.append('vacancy', refVacancyId);
+      if (refResume) formData.append('resume', refResume);
+      if (refNotes.trim()) formData.append('notes', refNotes.trim());
+      formData.append('consent_confirmed', 'true');
+      formData.append('consent_proof', 'Partner confirmed explicit candidate consent in portal');
+
+      const created = await createPartnerReferral(formData);
+      setReferrals(prev => [created, ...prev]);
+      setRefSuccess(`Referral submitted for ${created.candidate_name}.`);
+      setRefName('');
+      setRefEmail('');
+      setRefPhone('');
+      setRefSpecialisation('');
+      setRefExperience('0');
+      setRefVacancyId('');
+      setRefResume(null);
+      setRefNotes('');
+      setRefConsent(false);
+    } catch (err: any) {
+      const msg =
+        err?.consent_confirmed?.[0] ||
+        err?.candidate_email?.[0] ||
+        err?.detail ||
+        err?.message ||
+        'Failed to submit referral.';
+      setRefError(msg);
+    } finally {
+      setIsSubmittingReferral(false);
+    }
   };
 
   // Log out
@@ -288,6 +382,32 @@ export default function PartnerDashboardPage(): ReactNode {
           >
             <UserCheck size={18} />
             My Requests
+          </button>
+
+          <button
+            onClick={() => setActiveTab('referrals')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+              activeTab === 'referrals'
+                ? 'bg-teal-50 text-accent-teal'
+                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+            style={{ color: activeTab === 'referrals' ? 'var(--color-accent-teal, #0d9488)' : '', backgroundColor: activeTab === 'referrals' ? 'rgba(13, 148, 136, 0.08)' : '' }}
+          >
+            <UserPlus size={18} />
+            Refer a Therapist
+          </button>
+
+          <button
+            onClick={() => setActiveTab('vacancies')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+              activeTab === 'vacancies'
+                ? 'bg-teal-50 text-accent-teal'
+                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+            style={{ color: activeTab === 'vacancies' ? 'var(--color-accent-teal, #0d9488)' : '', backgroundColor: activeTab === 'vacancies' ? 'rgba(13, 148, 136, 0.08)' : '' }}
+          >
+            <Share2 size={18} />
+            Share Vacancies
           </button>
 
           <button
@@ -904,6 +1024,251 @@ export default function PartnerDashboardPage(): ReactNode {
                   </Button>
                 </div>
               </Card>
+            </motion.div>
+          )}
+
+          {/* TAB: REFER A THERAPIST */}
+          {activeTab === 'referrals' && (
+            <motion.div
+              key="referrals"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-6"
+            >
+              <div>
+                <h2 className="text-2xl font-bold font-display text-slate-900">Refer a Therapist</h2>
+                <p className="text-slate-500 text-sm mt-1">
+                  Submit a therapist referral for open roles. Explicit candidate consent is mandatory before submission.
+                </p>
+              </div>
+
+              <Card className="p-6 bg-white border border-slate-100 shadow-xs">
+                <form onSubmit={handleReferralSubmit} className="space-y-4">
+                  {refError && (
+                    <Alert variant="error" description={refError} className="text-sm" />
+                  )}
+                  {refSuccess && (
+                    <Alert variant="success" description={refSuccess} className="text-sm" />
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        Therapist Full Name *
+                      </label>
+                      <Input
+                        placeholder="e.g. Dr. Priya Nair"
+                        value={refName}
+                        onChange={(e) => setRefName(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        Email Address *
+                      </label>
+                      <Input
+                        type="email"
+                        placeholder="priya@example.com"
+                        value={refEmail}
+                        onChange={(e) => setRefEmail(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        Phone Number *
+                      </label>
+                      <Input
+                        placeholder="+91 9876543210"
+                        value={refPhone}
+                        onChange={(e) => setRefPhone(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        Specialisation
+                      </label>
+                      <Input
+                        placeholder="e.g. Speech-Language Pathology"
+                        value={refSpecialisation}
+                        onChange={(e) => setRefSpecialisation(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        Years of Experience
+                      </label>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={refExperience}
+                        onChange={(e) => setRefExperience(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        Target Vacancy (Optional)
+                      </label>
+                      <select
+                        aria-label="Target Vacancy"
+                        value={refVacancyId}
+                        onChange={(e) => setRefVacancyId(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800"
+                      >
+                        <option value="">General Talent Pool</option>
+                        {vacancies.map(v => (
+                          <option key={v.id} value={v.id}>
+                            {v.title} ({v.location})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        Resume (PDF / DOC, Optional)
+                      </label>
+                      <input
+                        type="file"
+                        accept=".pdf,.doc,.docx"
+                        onChange={(e) => setRefResume(e.target.files?.[0] || null)}
+                        className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-teal-50 file:text-teal-700"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        Notes (Optional)
+                      </label>
+                      <Input
+                        placeholder="Availability, notice period, preferred city..."
+                        value={refNotes}
+                        onChange={(e) => setRefNotes(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <label className="flex items-start gap-3 p-3.5 rounded-xl border border-teal-100 bg-teal-50/40 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={refConsent}
+                      onChange={(e) => setRefConsent(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600"
+                    />
+                    <span className="text-xs text-slate-700 leading-relaxed">
+                      <strong>Candidate Consent Confirmation *:</strong> I confirm that this therapist has given explicit consent for me to submit their details and resume to Thera-Link for recruitment matching.
+                    </span>
+                  </label>
+
+                  <div className="flex justify-end">
+                    <Button type="submit" disabled={isSubmittingReferral}>
+                      {isSubmittingReferral ? 'Submitting...' : 'Submit Referral'}
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+
+              {referrals.length > 0 && (
+                <Card className="p-6 bg-white border border-slate-100 space-y-3">
+                  <h3 className="font-display font-bold text-base text-slate-900">Recent Submitted Referrals</h3>
+                  <div className="divide-y divide-slate-100">
+                    {referrals.slice(0, 5).map(item => (
+                      <div key={item.id} className="py-3 flex items-center justify-between gap-4 text-sm">
+                        <div>
+                          <div className="font-semibold text-slate-900">{item.candidate_name}</div>
+                          <div className="text-xs text-slate-500">
+                            {item.candidate_email} {item.vacancy_title ? `• ${item.vacancy_title}` : '• General Pool'}
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-700">
+                          {item.status_label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
+            </motion.div>
+          )}
+
+          {/* TAB: SHARE VACANCIES */}
+          {activeTab === 'vacancies' && (
+            <motion.div
+              key="vacancies"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-6"
+            >
+              <div>
+                <h2 className="text-2xl font-bold font-display text-slate-900">Share Active Vacancies</h2>
+                <p className="text-slate-500 text-sm mt-1">
+                  Generate a referral-tagged vacancy URL to share with therapists in your network.
+                </p>
+              </div>
+
+              {sharedVacancyUrl && (
+                <Card className="p-4 border border-teal-200 bg-teal-50/50 space-y-2">
+                  <div className="text-xs font-bold text-teal-800 uppercase tracking-wider">
+                    Ready-to-Share Vacancy Link
+                  </div>
+                  <input
+                    type="text"
+                    readOnly
+                    aria-label="Shared Vacancy Link"
+                    value={sharedVacancyUrl.url}
+                    className="w-full px-3 py-2 rounded-lg border border-teal-200 bg-white text-xs font-mono text-slate-700"
+                  />
+                </Card>
+              )}
+
+              {vacancies.length === 0 ? (
+                <Card className="p-8 text-center text-slate-500 text-sm">
+                  No active vacancies available right now.
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {vacancies.map(vacancy => (
+                    <Card key={vacancy.id} className="p-5 bg-white border border-slate-100 flex flex-col justify-between gap-4">
+                      <div className="space-y-2">
+                        <h3 className="font-display font-bold text-base text-slate-900">{vacancy.title}</h3>
+                        <div className="flex flex-wrap gap-2 text-xs text-slate-500">
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin size={12} /> {vacancy.location}
+                          </span>
+                          {vacancy.salary_range && (
+                            <span>• {vacancy.salary_range}</span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-600 line-clamp-2">{vacancy.summary}</p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleCopyVacancyLink(vacancy)}
+                          className="flex items-center gap-1.5"
+                        >
+                          {copiedVacancyId === vacancy.id ? <Check size={14} /> : <Share2 size={14} />}
+                          {copiedVacancyId === vacancy.id ? 'Copied Link!' : 'Share Vacancy'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => {
+                            setRefVacancyId(vacancy.id);
+                            setActiveTab('referrals');
+                          }}
+                        >
+                          Refer Candidate
+                        </Button>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
             </motion.div>
           )}
 
