@@ -25,7 +25,10 @@ import {
   Share2,
   ClipboardList,
   RefreshCw,
-  Wallet
+  Wallet,
+  Award,
+  LifeBuoy,
+  Download
 } from 'lucide-react';
 import { Card, Button, Input, Alert } from '../components/ui';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -40,7 +43,11 @@ import {
   getPartnerReferrals,
   createPartnerReferral,
   getPartnerEarnings,
-  createPartnerPayoutRequest
+  createPartnerPayoutRequest,
+  getPartnerLeaderboard,
+  downloadPartnerCertificate,
+  getPartnerSupportTickets,
+  createPartnerSupportTicket
 } from '../api/partners';
 import type {
   Candidate,
@@ -49,12 +56,14 @@ import type {
   PartnerDashboardOverview,
   PartnerShareVacancy,
   TherapistReferralItem,
-  PartnerEarningsResponse
+  PartnerEarningsResponse,
+  PartnerLeaderboardResponse,
+  PartnerSupportTicketItem
 } from '../api/partners';
 
 export default function PartnerDashboardPage(): ReactNode {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'referrals' | 'tracker' | 'vacancies' | 'earnings' | 'guidelines' | 'subscription' | 'profile'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'candidates' | 'requests' | 'referrals' | 'tracker' | 'vacancies' | 'earnings' | 'recognition' | 'support' | 'guidelines' | 'subscription' | 'profile'>('overview');
   const [referralSearch, setReferralSearch] = useState('');
   const [referralStageFilter, setReferralStageFilter] = useState('');
   const [isRefreshingReferrals, setIsRefreshingReferrals] = useState(false);
@@ -72,6 +81,17 @@ export default function PartnerDashboardPage(): ReactNode {
   const [vacancies, setVacancies] = useState<PartnerShareVacancy[]>([]);
   const [referrals, setReferrals] = useState<TherapistReferralItem[]>([]);
   const [earnings, setEarnings] = useState<PartnerEarningsResponse | null>(null);
+  const [leaderboard, setLeaderboard] = useState<PartnerLeaderboardResponse | null>(null);
+  const [supportTickets, setSupportTickets] = useState<PartnerSupportTicketItem[]>([]);
+  const [isDownloadingCert, setIsDownloadingCert] = useState(false);
+
+  // Support ticket form state
+  const [supportSubject, setSupportSubject] = useState('');
+  const [supportCategory, setSupportCategory] = useState<'referrals' | 'payouts' | 'account' | 'other'>('referrals');
+  const [supportMessage, setSupportMessage] = useState('');
+  const [supportError, setSupportError] = useState<string | null>(null);
+  const [supportSuccess, setSupportSuccess] = useState<string | null>(null);
+  const [isSubmittingSupport, setIsSubmittingSupport] = useState(false);
 
   // Payout Request form state
   const [showPayoutModal, setShowPayoutModal] = useState(false);
@@ -118,14 +138,16 @@ export default function PartnerDashboardPage(): ReactNode {
     setLoading(true);
     setError(null);
     try {
-      const [overviewData, candidatesData, requestsData, profileData, vacanciesData, referralsData, earningsData] = await Promise.all([
+      const [overviewData, candidatesData, requestsData, profileData, vacanciesData, referralsData, earningsData, leaderboardData, supportData] = await Promise.all([
         getPartnerDashboardOverview(),
         getCandidates(),
         getCandidateRequests(),
         getPartnerProfile(),
         getPartnerVacancies().catch(() => []),
         getPartnerReferrals().catch(() => []),
-        getPartnerEarnings().catch(() => null)
+        getPartnerEarnings().catch(() => null),
+        getPartnerLeaderboard().catch(() => null),
+        getPartnerSupportTickets().catch(() => [])
       ]);
       setOverview(overviewData);
       setCandidates(candidatesData);
@@ -134,6 +156,8 @@ export default function PartnerDashboardPage(): ReactNode {
       setVacancies(vacanciesData);
       setReferrals(referralsData);
       setEarnings(earningsData);
+      setLeaderboard(leaderboardData);
+      setSupportTickets(supportData);
     } catch (err: any) {
       setError(err?.detail || err?.message || 'Failed to load dashboard data. Are you logged in?');
     } finally {
@@ -292,6 +316,49 @@ export default function PartnerDashboardPage(): ReactNode {
       setPayoutError(err?.amount?.[0] || err?.payout_details?.[0] || err?.detail || 'Failed to submit payout request.');
     } finally {
       setIsSubmittingPayout(false);
+    }
+  };
+
+  const handleDownloadCertificate = async () => {
+    setIsDownloadingCert(true);
+    try {
+      const blob = await downloadPartnerCertificate();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `TheraLink-Partner-Certificate-${overview?.partner.referral_code || 'Partner'}.html`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setIsDownloadingCert(false);
+    }
+  };
+
+  const handleSupportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSupportError(null);
+    setSupportSuccess(null);
+    if (!supportSubject.trim() || !supportMessage.trim()) {
+      setSupportError('Subject and message are required.');
+      return;
+    }
+    setIsSubmittingSupport(true);
+    try {
+      const created = await createPartnerSupportTicket({
+        subject: supportSubject.trim(),
+        category: supportCategory,
+        message: supportMessage.trim(),
+      });
+      setSupportTickets(prev => [created, ...prev]);
+      setSupportSuccess('Support ticket submitted. Our team will respond shortly.');
+      setSupportSubject('');
+      setSupportMessage('');
+    } catch (err: any) {
+      setSupportError(err?.detail || err?.message || 'Failed to submit support ticket.');
+    } finally {
+      setIsSubmittingSupport(false);
     }
   };
 
@@ -510,6 +577,32 @@ export default function PartnerDashboardPage(): ReactNode {
           >
             <Wallet size={18} />
             Earnings & Payouts
+          </button>
+
+          <button
+            onClick={() => setActiveTab('recognition')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+              activeTab === 'recognition'
+                ? 'bg-teal-50 text-accent-teal'
+                : 'text-slate-50 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+            style={{ color: activeTab === 'recognition' ? 'var(--color-accent-teal, #0d9488)' : '', backgroundColor: activeTab === 'recognition' ? 'rgba(13, 148, 136, 0.08)' : '' }}
+          >
+            <Award size={18} />
+            Recognition & Certificate
+          </button>
+
+          <button
+            onClick={() => setActiveTab('support')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+              activeTab === 'support'
+                ? 'bg-teal-50 text-accent-teal'
+                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+            style={{ color: activeTab === 'support' ? 'var(--color-accent-teal, #0d9488)' : '', backgroundColor: activeTab === 'support' ? 'rgba(13, 148, 136, 0.08)' : '' }}
+          >
+            <LifeBuoy size={18} />
+            Partner Support
           </button>
 
           <button
@@ -1665,6 +1758,172 @@ export default function PartnerDashboardPage(): ReactNode {
                   )}
                 </Card>
               </div>
+            </motion.div>
+          )}
+
+          {/* TAB: RECOGNITION & CERTIFICATE */}
+          {activeTab === 'recognition' && (
+            <motion.div
+              key="recognition"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-6"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-bold font-display text-slate-900">Recognition & Digital Certificate</h2>
+                  <p className="text-slate-500 text-sm mt-1">
+                    View your partner tier, leaderboard rank, and download your official Digital Partner Certificate.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={handleDownloadCertificate}
+                  disabled={isDownloadingCert}
+                  className="flex items-center gap-2 shrink-0"
+                >
+                  <Download size={16} />
+                  {isDownloadingCert ? 'Downloading...' : 'Download Digital Certificate'}
+                </Button>
+              </div>
+
+              {leaderboard?.current_partner && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Card className="p-5 bg-white border border-slate-100">
+                    <div className="text-xs font-bold uppercase text-slate-400">Your Recognition Tier</div>
+                    <div className="text-xl font-extrabold text-teal-700 mt-1">{leaderboard.current_partner.tier}</div>
+                  </Card>
+                  <Card className="p-5 bg-white border border-slate-100">
+                    <div className="text-xs font-bold uppercase text-slate-400">Leaderboard Rank</div>
+                    <div className="text-xl font-extrabold text-slate-900 mt-1">#{leaderboard.current_partner.rank}</div>
+                  </Card>
+                  <Card className="p-5 bg-white border border-slate-100">
+                    <div className="text-xs font-bold uppercase text-slate-400">Verified Placements</div>
+                    <div className="text-xl font-extrabold text-emerald-600 mt-1">{leaderboard.current_partner.placements_count}</div>
+                  </Card>
+                </div>
+              )}
+
+              <Card className="bg-white border border-slate-100 overflow-hidden">
+                <div className="p-5 border-b border-slate-100">
+                  <h3 className="font-display font-bold text-base text-slate-900">Referral Leaderboard</h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-100 text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="px-5 py-3 font-bold">Rank</th>
+                        <th className="px-5 py-3 font-bold">Partner</th>
+                        <th className="px-5 py-3 font-bold">Placements</th>
+                        <th className="px-5 py-3 font-bold">Recognition Tier</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(leaderboard?.leaderboard || []).map(row => (
+                        <tr key={row.rank} className={row.is_current_partner ? 'bg-teal-50/40' : ''}>
+                          <td className="px-5 py-3.5 font-bold text-slate-900">#{row.rank}</td>
+                          <td className="px-5 py-3.5 font-semibold text-slate-800">
+                            {row.display_name} {row.is_current_partner && <span className="text-xs text-teal-700 font-bold">(You)</span>}
+                          </td>
+                          <td className="px-5 py-3.5 text-slate-700">{row.placements_count}</td>
+                          <td className="px-5 py-3.5">
+                            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-700">
+                              {row.tier}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </motion.div>
+          )}
+
+          {/* TAB: PARTNER SUPPORT */}
+          {activeTab === 'support' && (
+            <motion.div
+              key="support"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-6"
+            >
+              <div>
+                <h2 className="text-2xl font-bold font-display text-slate-900">Partner Support</h2>
+                <p className="text-slate-500 text-sm mt-1">
+                  Submit a support ticket for referral tracking, commissions, or account assistance.
+                </p>
+              </div>
+
+              <Card className="p-6 bg-white border border-slate-100">
+                <form onSubmit={handleSupportSubmit} className="space-y-4">
+                  {supportError && <Alert variant="error" description={supportError} className="text-sm" />}
+                  {supportSuccess && <Alert variant="success" description={supportSuccess} className="text-sm" />}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Subject *</label>
+                      <Input
+                        placeholder="e.g. Question about placement commission"
+                        value={supportSubject}
+                        onChange={(e) => setSupportSubject(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Category</label>
+                      <select
+                        aria-label="Support Category"
+                        value={supportCategory}
+                        onChange={(e) => setSupportCategory(e.target.value as 'referrals' | 'payouts' | 'account' | 'other')}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                      >
+                        <option value="referrals">Referrals</option>
+                        <option value="payouts">Commissions & Payouts</option>
+                        <option value="account">Account & Subscription</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Message *</label>
+                    <textarea
+                      rows={3}
+                      placeholder="Describe how our partner team can help..."
+                      value={supportMessage}
+                      onChange={(e) => setSupportMessage(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <Button type="submit" disabled={isSubmittingSupport}>
+                      {isSubmittingSupport ? 'Submitting...' : 'Submit Support Ticket'}
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+
+              <Card className="p-6 bg-white border border-slate-100 space-y-4">
+                <h3 className="font-display font-bold text-base text-slate-900">Your Support History</h3>
+                {supportTickets.length === 0 ? (
+                  <p className="text-sm text-slate-500">No support tickets submitted yet.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {supportTickets.map(ticket => (
+                      <div key={ticket.id} className="py-3 flex items-start justify-between gap-4 text-sm">
+                        <div>
+                          <div className="font-semibold text-slate-900">{ticket.subject}</div>
+                          <div className="text-xs text-slate-500">{ticket.category_label} • {new Date(ticket.created_at).toLocaleDateString()}</div>
+                          <p className="text-xs text-slate-600 mt-1">{ticket.message}</p>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-700 shrink-0">
+                          {ticket.status_label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
             </motion.div>
           )}
 

@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -1288,6 +1288,33 @@ class PayoutRequestSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         partner = self.context['request'].user.partner_profile
         return PayoutRequest.objects.create(partner=partner, **validated_data)
+
+
+class PartnerSupportTicketSerializer(serializers.ModelSerializer):
+    category_label = serializers.SerializerMethodField()
+    status_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PartnerSupportTicket
+        fields = [
+            'id',
+            'subject',
+            'category',
+            'category_label',
+            'message',
+            'status',
+            'status_label',
+            'admin_reply',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'status', 'admin_reply', 'created_at']
+
+    def get_category_label(self, obj):
+        return obj.get_category_display()
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
 
 
 

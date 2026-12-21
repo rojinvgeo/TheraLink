@@ -890,6 +890,37 @@ def create_commission_on_placement(sender, instance, **kwargs):
         )
 
 
+class PartnerSupportTicket(models.Model):
+    CATEGORY_CHOICES = [
+        ('referrals', 'Referrals'),
+        ('payouts', 'Commissions & Payouts'),
+        ('account', 'Account & Subscription'),
+        ('other', 'Other'),
+    ]
+    STATUS_CHOICES = [
+        ('open', 'Open'),
+        ('in_progress', 'In Progress'),
+        ('resolved', 'Resolved'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    partner = models.ForeignKey(PartnerProfile, on_delete=models.CASCADE, related_name='support_tickets')
+    subject = models.CharField(max_length=255)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='other')
+    message = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
+    admin_reply = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.partner.company_name} - {self.subject} ({self.status})"
+
+
+
 
 
 

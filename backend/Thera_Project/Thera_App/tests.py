@@ -2750,6 +2750,67 @@ class PartnerReferralStory114Tests(APITestCase):
         self.assertEqual(len(after_resp.data['payouts']), 1)
 
 
+class PartnerReferralStory115Tests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='lead115@thera.in',
+            email='lead115@thera.in',
+            password='password123',
+            first_name='Aarav',
+            last_name='Partner',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.user, phone_number='9800000116', company_name='Aarav Recruiting'
+        )
+        PartnerSubscription.objects.create(partner=self.partner, is_active=True)
+        self.token = Token.objects.get_or_create(user=self.user)[0].key
+
+        for idx in range(3):
+            TherapistReferral.objects.create(
+                partner=self.partner,
+                candidate_name=f'Placed {idx}',
+                candidate_email=f'p115-{idx}@thera.in',
+                candidate_phone='9900000000',
+                consent_confirmed=True,
+                status='placed',
+            )
+
+    def test_leaderboard_certificate_and_support_tickets(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.token)
+
+        lb_resp = self.client.get(reverse('partner-leaderboard'))
+        self.assertEqual(lb_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(lb_resp.data['current_partner']['tier'], 'Silver Partner')
+        self.assertEqual(lb_resp.data['current_partner']['placements_count'], 3)
+        # Ensure private contact info is not leaked
+        for row in lb_resp.data['leaderboard']:
+            self.assertNotIn('email', row)
+            self.assertNotIn('phone_number', row)
+
+        cert_resp = self.client.get(reverse('partner-certificate'))
+        self.assertEqual(cert_resp.status_code, status.HTTP_200_OK)
+        body = cert_resp.content.decode('utf-8')
+        self.assertIn('Aarav Recruiting', body)
+        self.assertIn(self.partner.referral_code, body)
+
+        support_url = reverse('partner-support')
+        create_resp = self.client.post(
+            support_url,
+            {
+                'subject': 'Commission query',
+                'category': 'payouts',
+                'message': 'Please confirm payout cycle.',
+            },
+            format='json',
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        list_resp = self.client.get(support_url)
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_resp.data), 1)
+        self.assertEqual(list_resp.data[0]['subject'], 'Commission query')
+
+
+
 
 
 

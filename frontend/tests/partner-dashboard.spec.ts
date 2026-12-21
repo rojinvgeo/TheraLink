@@ -110,6 +110,20 @@ test.describe('Recruitment Partner Dashboard MVP Actions', () => {
     await expect(page.locator('h3:has-text("Commission Ledger")')).toBeVisible();
     await expect(page.locator('h3:has-text("Payout Transaction History")')).toBeVisible();
 
+    // Story 11.5: Recognition & Certificate + Partner Support
+    await page.click('aside button:has-text("Recognition & Certificate")');
+    await expect(page.locator('h2:has-text("Recognition & Digital Certificate")')).toBeVisible();
+    await expect(page.locator('button:has-text("Download Digital Certificate")')).toBeVisible();
+    await expect(page.locator('h3:has-text("Referral Leaderboard")')).toBeVisible();
+
+    await page.click('aside button:has-text("Partner Support")');
+    await expect(page.locator('h2:has-text("Partner Support")')).toBeVisible();
+    await page.fill('input[placeholder="e.g. Question about placement commission"]', 'Need help with referral');
+    await page.fill('textarea[placeholder="Describe how our partner team can help..."]', 'Testing support ticket flow.');
+    await page.click('button:has-text("Submit Support Ticket")');
+    await expect(page.locator('text=Support ticket submitted')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=Need help with referral')).toBeVisible();
+
     await page.click('aside button:has-text("Overview")');
 
     // 3. Tab to Browse Candidates

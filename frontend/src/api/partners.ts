@@ -331,6 +331,72 @@ export async function createPartnerPayoutRequest(input: {
   });
 }
 
+export interface LeaderboardEntry {
+  rank: number;
+  display_name: string;
+  placements_count: number;
+  tier: string;
+  is_current_partner: boolean;
+}
+
+export interface PartnerLeaderboardResponse {
+  current_partner: {
+    rank: number;
+    placements_count: number;
+    tier: string;
+    referral_code: string;
+  };
+  leaderboard: LeaderboardEntry[];
+}
+
+export interface PartnerSupportTicketItem {
+  id: string;
+  subject: string;
+  category: 'referrals' | 'payouts' | 'account' | 'other';
+  category_label: string;
+  message: string;
+  status: 'open' | 'in_progress' | 'resolved';
+  status_label: string;
+  admin_reply: string;
+  created_at: string;
+}
+
+export async function getPartnerLeaderboard(): Promise<PartnerLeaderboardResponse> {
+  return apiRequest<PartnerLeaderboardResponse>('/partner/leaderboard/', {
+    method: 'GET',
+  });
+}
+
+export async function downloadPartnerCertificate(): Promise<Blob> {
+  const token = localStorage.getItem('theralink_partner_token');
+  const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+  const res = await fetch(`${baseUrl}/partner/certificate/`, {
+    headers: token ? { Authorization: `Token ${token}` } : {},
+  });
+  if (!res.ok) {
+    throw new Error('Failed to download partner certificate.');
+  }
+  return res.blob();
+}
+
+export async function getPartnerSupportTickets(): Promise<PartnerSupportTicketItem[]> {
+  return apiRequest<PartnerSupportTicketItem[]>('/partner/support/', {
+    method: 'GET',
+  });
+}
+
+export async function createPartnerSupportTicket(input: {
+  subject: string;
+  category: 'referrals' | 'payouts' | 'account' | 'other';
+  message: string;
+}): Promise<PartnerSupportTicketItem> {
+  return apiRequest<PartnerSupportTicketItem>('/partner/support/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+
 
 
 

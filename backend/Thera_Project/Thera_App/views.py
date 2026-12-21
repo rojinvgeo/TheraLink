@@ -17,7 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
@@ -44,6 +44,7 @@ from .serializers import (
     ReferralCommissionSerializer,
     PayoutRequestSerializer,
     compute_partner_earnings_summary,
+    PartnerSupportTicketSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -2350,6 +2351,132 @@ class PartnerEarningsOverviewView(APIView):
 class PartnerPayoutRequestCreateView(generics.CreateAPIView):
     permission_classes = [IsSubscribedPartner]
     serializer_class = PayoutRequestSerializer
+
+
+def _partner_recognition_tier(placements_count):
+    if placements_count >= 10:
+        return 'Platinum Partner'
+    if placements_count >= 6:
+        return 'Gold Partner'
+    if placements_count >= 3:
+        return 'Silver Partner'
+    return 'Bronze Partner'
+
+
+class PartnerLeaderboardView(APIView):
+    permission_classes = [IsSubscribedPartner]
+
+    def get(self, request, *args, **kwargs):
+        from django.db.models import Count
+
+        current_partner = request.user.partner_profile
+        if not current_partner.referral_code:
+            current_partner.save(update_fields=['referral_code'])
+
+        ranked_partners = (
+            PartnerProfile.objects.filter(subscription__is_active=True)
+            .annotate(
+                placements_count=Count('referrals', filter=Q(referrals__status='placed')),
+                total_referrals=Count('referrals'),
+            )
+            .order_by('-placements_count', '-total_referrals', 'created_at')
+        )
+
+        leaderboard = []
+        current_summary = None
+        for idx, p in enumerate(ranked_partners[:20], start=1):
+            tier = _partner_recognition_tier(p.placements_count)
+            is_me = p.id == current_partner.id
+            entry = {
+                'rank': idx,
+                'display_name': p.company_name,
+                'placements_count': p.placements_count,
+                'tier': tier,
+                'is_current_partner': is_me,
+            }
+            leaderboard.append(entry)
+            if is_me:
+                current_summary = {
+                    'rank': idx,
+                    'placements_count': p.placements_count,
+                    'tier': tier,
+                    'referral_code': current_partner.referral_code,
+                }
+
+        if current_summary is None:
+            my_placements = current_partner.referrals.filter(status='placed').count()
+            current_summary = {
+                'rank': ranked_partners.count() + 1,
+                'placements_count': my_placements,
+                'tier': _partner_recognition_tier(my_placements),
+                'referral_code': current_partner.referral_code,
+            }
+
+        return Response({
+            'current_partner': current_summary,
+            'leaderboard': leaderboard,
+        }, status=status.HTTP_200_OK)
+
+
+class PartnerCertificateDownloadView(APIView):
+    permission_classes = [IsSubscribedPartner]
+
+    def get(self, request, *args, **kwargs):
+        from django.http import HttpResponse
+        from django.utils.html import escape
+
+        partner = request.user.partner_profile
+        if not partner.referral_code:
+            partner.save(update_fields=['referral_code'])
+        sub = partner.subscription
+        partner_name = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+        valid_from = sub.start_date.strftime('%d %b %Y') if sub.start_date else partner.created_at.strftime('%d %b %Y')
+        valid_until = sub.expiry_date.strftime('%d %b %Y') if sub.expiry_date else 'Active Term'
+
+        html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Thera-Link Partner Certificate - {escape(partner.referral_code)}</title>
+  <style>
+    body {{ font-family: Georgia, serif; background: #f8fafc; margin: 0; padding: 40px; color: #0f172a; }}
+    .cert {{ max-width: 780px; margin: 0 auto; background: #ffffff; border: 8px double #0d9488; padding: 48px; text-align: center; }}
+    .brand {{ font-size: 14px; letter-spacing: 3px; text-transform: uppercase; color: #0d9488; font-weight: bold; }}
+    h1 {{ font-size: 32px; margin: 16px 0 8px; }}
+    .company {{ font-size: 26px; font-weight: bold; color: #0f766e; margin: 18px 0 6px; }}
+    .meta {{ margin-top: 28px; display: flex; justify-content: space-around; font-family: sans-serif; font-size: 13px; color: #475569; border-top: 1px solid #e2e8f0; padding-top: 20px; }}
+  </style>
+</head>
+<body>
+  <div class="cert">
+    <div class="brand">Thera-Link Official Partner Network</div>
+    <h1>Digital Recruitment Partner Certificate</h1>
+    <p>This certifies that</p>
+    <div class="company">{escape(partner.company_name)}</div>
+    <p>Represented by <strong>{escape(partner_name)}</strong> is an active verified Recruitment &amp; Referral Partner.</p>
+    <div class="meta">
+      <div><strong>Referral ID:</strong> {escape(partner.referral_code)}</div>
+      <div><strong>Status:</strong> Active Partner</div>
+      <div><strong>Valid:</strong> {escape(valid_from)} &ndash; {escape(valid_until)}</div>
+    </div>
+  </div>
+</body>
+</html>"""
+        response = HttpResponse(html, content_type='text/html; charset=utf-8')
+        response['Content-Disposition'] = f'attachment; filename="TheraLink-Partner-Certificate-{partner.referral_code}.html"'
+        return response
+
+
+class PartnerSupportTicketListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsSubscribedPartner]
+    serializer_class = PartnerSupportTicketSerializer
+
+    def get_queryset(self):
+        return PartnerSupportTicket.objects.filter(partner=self.request.user.partner_profile)
+
+    def perform_create(self, serializer):
+        serializer.save(partner=self.request.user.partner_profile)
+
 
 
 
