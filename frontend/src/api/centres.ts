@@ -542,3 +542,144 @@ export async function getCentreRecruitmentHistory(): Promise<CentreRecruitmentHi
     method: 'GET',
   });
 }
+
+export interface CentreSubscriptionPlan {
+  plan_code: 'annual' | 'quarterly';
+  plan_name: string;
+  amount: string;
+  gst_amount: string;
+  total_amount: string;
+  duration_days: number;
+}
+
+export interface CentreSubscriptionInfo {
+  id: number;
+  plan_name: string;
+  amount: string;
+  is_active: boolean;
+  start_date: string | null;
+  expiry_date: string | null;
+  days_remaining: number | null;
+  is_expired: boolean;
+  renewal_reminder: boolean;
+}
+
+export interface CentrePaymentRecord {
+  id: number;
+  invoice_number: string;
+  plan_name: string;
+  order_id: string;
+  payment_id: string | null;
+  amount: string;
+  gst_rate: string;
+  gst_amount: string;
+  total_amount: string;
+  status: 'created' | 'captured' | 'failed' | 'refunded';
+  status_label: string;
+  paid_at: string | null;
+  created_at: string;
+}
+
+export interface CentreBillingOverview {
+  subscription: CentreSubscriptionInfo;
+  available_plans: CentreSubscriptionPlan[];
+  payments: CentrePaymentRecord[];
+}
+
+export interface CentreRenewOrderResponse {
+  order_id: string;
+  invoice_number: string;
+  plan_code: 'annual' | 'quarterly';
+  plan_name: string;
+  amount: string;
+  gst_amount: string;
+  total_amount: string;
+  amount_paise: number;
+  currency: string;
+  key_id: string;
+  test_mode: boolean;
+}
+
+export type RecruitmentUrgency = 'standard' | 'urgent' | 'critical';
+
+export interface CentreRecruitmentRequestItem {
+  id: string;
+  centre: number;
+  centre_name: string;
+  centre_email: string;
+  role: string;
+  urgency: RecruitmentUrgency;
+  urgency_label: string;
+  headcount: number;
+  notes: string;
+  status: string;
+  status_label: string;
+  admin_notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getCentreBillingOverview(): Promise<CentreBillingOverview> {
+  return apiRequest<CentreBillingOverview>('/centre/billing/', { method: 'GET' });
+}
+
+export async function initiateCentreSubscriptionRenewal(
+  planCode: 'annual' | 'quarterly'
+): Promise<CentreRenewOrderResponse> {
+  return apiRequest<CentreRenewOrderResponse>('/centre/billing/renew/', {
+    method: 'POST',
+    body: JSON.stringify({ plan_code: planCode }),
+  });
+}
+
+export async function verifyCentrePayment(input: {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature?: string;
+}): Promise<{ subscription: CentreSubscriptionInfo; payment: CentrePaymentRecord }> {
+  return apiRequest<{ subscription: CentreSubscriptionInfo; payment: CentrePaymentRecord }>(
+    '/centre/billing/verify/',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export async function downloadCentreInvoice(paymentId: number, invoiceNumber: string): Promise<void> {
+  const token = window.localStorage.getItem('theralink_centre_token');
+  const response = await fetch(`${API_BASE_URL}/centre/billing/invoices/${paymentId}/download/`, {
+    method: 'GET',
+    headers: token ? { Authorization: `Token ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error('Unable to download GST invoice.');
+  }
+  const blob = await response.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = `invoice-${invoiceNumber}.html`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(blobUrl);
+}
+
+export async function getCentreRecruitmentRequests(): Promise<CentreRecruitmentRequestItem[]> {
+  return apiRequest<CentreRecruitmentRequestItem[]>('/centre/recruitment-requests/', {
+    method: 'GET',
+  });
+}
+
+export async function createCentreRecruitmentRequest(input: {
+  role: string;
+  urgency: RecruitmentUrgency;
+  headcount: number;
+  notes?: string;
+}): Promise<CentreRecruitmentRequestItem> {
+  return apiRequest<CentreRecruitmentRequestItem>('/centre/recruitment-requests/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}

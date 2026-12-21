@@ -120,6 +120,30 @@ test.describe('Story 10.3: Search Therapists, View Profiles & Download Authorise
       await route.fulfill({ json: [] });
     });
 
+    await page.route('**/api/v1/centre/billing/', async (route) => {
+      await route.fulfill({
+        json: {
+          subscription: {
+            id: 1,
+            plan_name: 'Annual Centre Hiring Plan',
+            amount: '4999.00',
+            is_active: false,
+            start_date: null,
+            expiry_date: null,
+            days_remaining: null,
+            is_expired: false,
+            renewal_reminder: false,
+          },
+          available_plans: [],
+          payments: [],
+        },
+      });
+    });
+
+    await page.route('**/api/v1/centre/recruitment-requests/', async (route) => {
+      await route.fulfill({ json: [] });
+    });
+
     await page.route('**/api/v1/centre/therapists/**', async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith('/shortlist/')) {

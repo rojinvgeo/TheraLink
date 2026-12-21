@@ -604,6 +604,107 @@ class Interview(models.Model):
         return f"Interview: {self.therapist} for {self.vacancy.title} ({self.scheduled_at})"
 
 
+class CentreSubscription(models.Model):
+    centre = models.OneToOneField(
+        CentreProfile,
+        on_delete=models.CASCADE,
+        related_name='subscription',
+    )
+    plan_name = models.CharField(max_length=100, default='Annual Centre Hiring Plan')
+    amount = models.DecimalField(max_digits=10, decimal_places=2, default=4999.00)
+    is_active = models.BooleanField(default=False)
+    start_date = models.DateTimeField(blank=True, null=True)
+    expiry_date = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Centre Subscription'
+        verbose_name_plural = 'Centre Subscriptions'
+
+    def __str__(self):
+        return f"{self.centre.centre_name} - {self.plan_name} (Active: {self.is_active})"
+
+
+class CentrePayment(models.Model):
+    STATUS_CHOICES = [
+        ('created', 'Created'),
+        ('captured', 'Captured'),
+        ('failed', 'Failed'),
+        ('refunded', 'Refunded'),
+    ]
+
+    centre = models.ForeignKey(
+        CentreProfile,
+        on_delete=models.CASCADE,
+        related_name='payments',
+    )
+    subscription = models.ForeignKey(
+        CentreSubscription,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='payments',
+    )
+    invoice_number = models.CharField(max_length=50, unique=True)
+    plan_name = models.CharField(max_length=100, default='Annual Centre Hiring Plan')
+    order_id = models.CharField(max_length=255, unique=True)
+    payment_id = models.CharField(max_length=255, blank=True, null=True)
+    signature = models.CharField(max_length=255, blank=True, null=True)
+    amount = models.DecimalField(max_digits=10, decimal_places=2, default=4999.00)
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=18.00)
+    gst_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=4999.00)
+    status = models.CharField(max_length=50, choices=STATUS_CHOICES, default='created')
+    paid_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Centre Payment'
+        verbose_name_plural = 'Centre Payments'
+
+    def __str__(self):
+        return f"{self.invoice_number} - {self.centre.centre_name} ({self.status})"
+
+
+class RecruitmentRequest(models.Model):
+    URGENCY_CHOICES = [
+        ('standard', 'Standard'),
+        ('urgent', 'Urgent'),
+        ('critical', 'Critical'),
+    ]
+    STATUS_CHOICES = [
+        ('submitted', 'Submitted'),
+        ('in_review', 'In Review'),
+        ('sourcing', 'Sourcing Candidates'),
+        ('fulfilled', 'Fulfilled'),
+        ('closed', 'Closed'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    centre = models.ForeignKey(
+        CentreProfile,
+        on_delete=models.CASCADE,
+        related_name='recruitment_requests',
+    )
+    role = models.CharField(max_length=200)
+    urgency = models.CharField(max_length=20, choices=URGENCY_CHOICES, default='standard')
+    headcount = models.PositiveIntegerField(default=1)
+    notes = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='submitted')
+    admin_notes = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.centre.centre_name}: {self.role} x{self.headcount} ({self.status})"
+
+
 
 
 

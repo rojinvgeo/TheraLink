@@ -2317,6 +2317,148 @@ class CentreSelectionOfferHistoryTests(APITestCase):
         )
 
 
+class CentreBillingAndRequestsTests(APITestCase):
+    def setUp(self):
+        self.centre_user = User.objects.create_user(
+            username='centre106@example.com',
+            email='centre106@example.com',
+            password='Password@123',
+        )
+        self.centre = CentreProfile.objects.create(
+            user=self.centre_user,
+            centre_name='Rainbow CDC',
+            contact_person='Priya Nair',
+            phone_number='+91 9845011223',
+            location='Kochi',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.centre_token = Token.objects.create(user=self.centre_user).key
+
+        self.other_user = User.objects.create_user(
+            username='other106@example.com',
+            email='other106@example.com',
+            password='Password@123',
+        )
+        self.other_centre = CentreProfile.objects.create(
+            user=self.other_user,
+            centre_name='Other CDC 106',
+            contact_person='Sam',
+            phone_number='+91 9845099887',
+            location='Pune',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.other_token = Token.objects.create(user=self.other_user).key
+
+        self.admin_user = User.objects.create_superuser(
+            username='admin106@example.com',
+            email='admin106@example.com',
+            password='AdminPassword@123',
+        )
+        self.admin_token = Token.objects.create(user=self.admin_user).key
+
+    @patch('Thera_App.payments.razorpay.Client')
+    def test_billing_renewal_invoice_and_recruitment_requests(self, mock_razorpay_client):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import CentreSubscription
+
+        mock_razorpay_client.return_value.order.create.return_value = {'id': 'order_rzp_106'}
+        mock_razorpay_client.return_value.utility.verify_payment_signature.return_value = True
+
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.centre_token)
+
+        # 1. Billing overview before activation
+        billing_url = reverse('centre-billing-overview')
+        init_resp = self.client.get(billing_url)
+        self.assertEqual(init_resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(init_resp.data['subscription']['is_active'])
+        self.assertEqual(len(init_resp.data['available_plans']), 2)
+
+        # 2. Initiate renewal order (local test mode)
+        renew_url = reverse('centre-billing-renew')
+        renew_resp = self.client.post(renew_url, {'plan_code': 'annual'}, format='json')
+        self.assertEqual(renew_resp.status_code, status.HTTP_201_CREATED)
+        order_id = renew_resp.data['order_id']
+        self.assertEqual(renew_resp.data['amount'], '4999.00')
+        self.assertEqual(renew_resp.data['gst_amount'], '899.82')
+        self.assertEqual(renew_resp.data['total_amount'], '5898.82')
+
+        # 3. Verify payment -> activates subscription
+        verify_url = reverse('centre-billing-verify')
+        verify_resp = self.client.post(
+            verify_url,
+            {
+                'razorpay_order_id': order_id,
+                'razorpay_payment_id': 'pay_local_test_106',
+                'razorpay_signature': 'sig_local_test',
+            },
+            format='json',
+        )
+        self.assertEqual(verify_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(verify_resp.data['subscription']['is_active'])
+        self.assertEqual(verify_resp.data['payment']['status'], 'captured')
+        payment_id = verify_resp.data['payment']['id']
+        invoice_number = verify_resp.data['payment']['invoice_number']
+
+        # 4. Download GST invoice
+        invoice_url = reverse('centre-invoice-download', kwargs={'payment_id': payment_id})
+        inv_resp = self.client.get(invoice_url)
+        self.assertEqual(inv_resp.status_code, status.HTTP_200_OK)
+        self.assertIn(invoice_number, inv_resp.content.decode('utf-8'))
+        self.assertIn('Rainbow CDC', inv_resp.content.decode('utf-8'))
+
+        # Cross-centre invoice isolation
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.other_token)
+        self.assertEqual(self.client.get(invoice_url).status_code, status.HTTP_404_NOT_FOUND)
+
+        # 5. Renewal reminder triggers when expiry <= 30 days
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.centre_token)
+        sub = CentreSubscription.objects.get(centre=self.centre)
+        sub.expiry_date = timezone.now() + timedelta(days=10)
+        sub.save(update_fields=['expiry_date'])
+        reminder_resp = self.client.get(billing_url)
+        self.assertTrue(reminder_resp.data['subscription']['renewal_reminder'])
+
+        # 6. Raise recruitment request
+        req_url = reverse('centre-recruitment-requests')
+        create_req = self.client.post(
+            req_url,
+            {
+                'role': 'Senior ABA Therapist',
+                'urgency': 'urgent',
+                'headcount': 2,
+                'notes': 'Need RCI/BCaBA certified therapists.',
+            },
+            format='json',
+        )
+        self.assertEqual(create_req.status_code, status.HTTP_201_CREATED)
+        req_id = create_req.data['id']
+        self.assertEqual(create_req.data['status'], 'submitted')
+
+        list_req = self.client.get(req_url)
+        self.assertEqual(list_req.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_req.data), 1)
+
+        # 7. Admin visibility & status update
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + self.admin_token)
+        admin_list_url = reverse('admin-recruitment-requests')
+        admin_list = self.client.get(admin_list_url)
+        self.assertEqual(admin_list.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(admin_list.data), 1)
+
+        admin_detail_url = reverse('admin-recruitment-request-detail', kwargs={'pk': req_id})
+        admin_patch = self.client.patch(
+            admin_detail_url,
+            {'status': 'sourcing', 'admin_notes': 'Assigned to senior sourcing lead.'},
+            format='json',
+        )
+        self.assertEqual(admin_patch.status_code, status.HTTP_200_OK)
+        self.assertEqual(admin_patch.data['status'], 'sourcing')
+
+
+
 
 
 

@@ -150,6 +150,36 @@ test.describe('Story 10.4: Shortlist Candidates, Schedule Interviews & Record Fe
       });
     });
 
+    await page.route('**/api/v1/centre/billing/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          subscription: {
+            id: 1,
+            plan_name: 'Annual Centre Hiring Plan',
+            amount: '4999.00',
+            is_active: false,
+            start_date: null,
+            expiry_date: null,
+            days_remaining: null,
+            is_expired: false,
+            renewal_reminder: false,
+          },
+          available_plans: [],
+          payments: [],
+        }),
+      });
+    });
+
+    await page.route('**/api/v1/centre/recruitment-requests/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+    });
+
     await page.route(`**/api/v1/centre/vacancies/${vacancyId}/applications/**`, async (route) => {
       await route.fulfill({
         status: 200,

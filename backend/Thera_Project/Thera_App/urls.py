@@ -62,6 +62,13 @@ from .views import (
     CentreApplicationOfferView,
     CentreRecruitmentTrackingView,
     CentreRecruitmentHistoryView,
+    CentreBillingOverviewView,
+    CentreSubscriptionRenewView,
+    CentrePaymentVerifyView,
+    CentreInvoiceDownloadView,
+    CentreRecruitmentRequestListCreateView,
+    AdminRecruitmentRequestListView,
+    AdminRecruitmentRequestDetailView,
 )
 
 router = DefaultRouter()
@@ -126,6 +133,13 @@ urlpatterns = [
     path('centre/applications/<uuid:application_id>/offer/', CentreApplicationOfferView.as_view(), name='centre-application-offer'),
     path('centre/recruitment/tracking/', CentreRecruitmentTrackingView.as_view(), name='centre-recruitment-tracking'),
     path('centre/recruitment/history/', CentreRecruitmentHistoryView.as_view(), name='centre-recruitment-history'),
+    path('centre/billing/', CentreBillingOverviewView.as_view(), name='centre-billing-overview'),
+    path('centre/billing/renew/', CentreSubscriptionRenewView.as_view(), name='centre-billing-renew'),
+    path('centre/billing/verify/', CentrePaymentVerifyView.as_view(), name='centre-billing-verify'),
+    path('centre/billing/invoices/<int:payment_id>/download/', CentreInvoiceDownloadView.as_view(), name='centre-invoice-download'),
+    path('centre/recruitment-requests/', CentreRecruitmentRequestListCreateView.as_view(), name='centre-recruitment-requests'),
+    path('admin/recruitment-requests/', AdminRecruitmentRequestListView.as_view(), name='admin-recruitment-requests'),
+    path('admin/recruitment-requests/<uuid:pk>/', AdminRecruitmentRequestDetailView.as_view(), name='admin-recruitment-request-detail'),
     path('admin/centres/', AdminCentreListView.as_view(), name='admin-centre-list'),
     path('admin/centres/<int:pk>/', AdminCentreVerifyView.as_view(), name='admin-centre-verify'),
     path('', include(router.urls)),

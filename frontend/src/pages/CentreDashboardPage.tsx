@@ -31,6 +31,9 @@ import {
   Award,
   TrendingUp,
   History,
+  CreditCard,
+  FileText,
+  Headphones,
 } from 'lucide-react';
 import { Card, Button, Badge, Input, Alert } from '../components/ui';
 import {
@@ -54,6 +57,12 @@ import {
   updateCentreOfferStatus,
   getCentreRecruitmentTracking,
   getCentreRecruitmentHistory,
+  getCentreBillingOverview,
+  initiateCentreSubscriptionRenewal,
+  verifyCentrePayment,
+  downloadCentreInvoice,
+  getCentreRecruitmentRequests,
+  createCentreRecruitmentRequest,
 } from '../api/centres';
 import type {
   CentreProfileData,
@@ -66,6 +75,10 @@ import type {
   InterviewOutcome,
   CentreRecruitmentTrackingResponse,
   CentreRecruitmentHistoryItem,
+  CentreBillingOverview,
+  CentrePaymentRecord,
+  CentreRecruitmentRequestItem,
+  RecruitmentUrgency,
 } from '../api/centres';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
 
@@ -208,6 +221,23 @@ export default function CentreDashboardPage(): ReactNode {
   const [recruitmentLoading, setRecruitmentLoading] = useState(false);
   const [recruitmentError, setRecruitmentError] = useState<string | null>(null);
 
+  const [billingOverview, setBillingOverview] = useState<CentreBillingOverview | null>(null);
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [billingError, setBillingError] = useState<string | null>(null);
+  const [billingSuccess, setBillingSuccess] = useState<string | null>(null);
+  const [renewingPlan, setRenewingPlan] = useState<'annual' | 'quarterly' | null>(null);
+
+  const [recruitmentRequests, setRecruitmentRequests] = useState<CentreRecruitmentRequestItem[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [requestModalOpen, setRequestModalOpen] = useState(false);
+  const [reqRole, setReqRole] = useState('');
+  const [reqUrgency, setReqUrgency] = useState<RecruitmentUrgency>('standard');
+  const [reqHeadcount, setReqHeadcount] = useState(1);
+  const [reqNotes, setReqNotes] = useState('');
+  const [reqSaving, setReqSaving] = useState(false);
+  const [reqError, setReqError] = useState<string | null>(null);
+  const [reqSuccess, setReqSuccess] = useState<string | null>(null);
+
   const syncForm = (data: CentreProfileData) => {
     setProfile(data);
     setCentreName(data.centre_name || '');
@@ -306,10 +336,119 @@ export default function CentreDashboardPage(): ReactNode {
     if (!profile?.is_verified) {
       setTrackingData(null);
       setHistoryItems([]);
+      setRecruitmentRequests([]);
       return;
     }
     loadRecruitmentOverview();
+    setRequestsLoading(true);
+    getCentreRecruitmentRequests()
+      .then((list) => setRecruitmentRequests(list))
+      .catch(() => {})
+      .finally(() => setRequestsLoading(false));
   }, [profile?.is_verified]);
+
+  useEffect(() => {
+    if (!profile) return;
+    setBillingLoading(true);
+    setBillingError(null);
+    getCentreBillingOverview()
+      .then((data) => setBillingOverview(data))
+      .catch(() => setBillingError('Unable to load billing and subscription details.'))
+      .finally(() => setBillingLoading(false));
+  }, [profile]);
+
+  const handleRenewPlan = async (planCode: 'annual' | 'quarterly') => {
+    setRenewingPlan(planCode);
+    setBillingError(null);
+    setBillingSuccess(null);
+    try {
+      const order = await initiateCentreSubscriptionRenewal(planCode);
+      const RazorpayCtor = (window as unknown as { Razorpay?: new (opts: Record<string, unknown>) => { open: () => void } })
+        .Razorpay;
+
+      if (!order.test_mode && order.key_id && RazorpayCtor) {
+        await new Promise<void>((resolve, reject) => {
+          const rz = new RazorpayCtor({
+            key: order.key_id,
+            amount: order.amount_paise,
+            currency: order.currency,
+            name: 'TheraLink',
+            description: order.plan_name,
+            order_id: order.order_id,
+            handler: async (resp: {
+              razorpay_order_id: string;
+              razorpay_payment_id: string;
+              razorpay_signature: string;
+            }) => {
+              try {
+                await verifyCentrePayment(resp);
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            },
+            modal: {
+              ondismiss: () => reject(new Error('Payment cancelled.')),
+            },
+          });
+          rz.open();
+        });
+      } else {
+        await verifyCentrePayment({
+          razorpay_order_id: order.order_id,
+          razorpay_payment_id: `pay_local_${Date.now()}`,
+          razorpay_signature: 'local_test_sig',
+        });
+      }
+
+      const refreshed = await getCentreBillingOverview();
+      setBillingOverview(refreshed);
+      setBillingSuccess(`Subscription activated: ${order.plan_name}.`);
+    } catch (err: unknown) {
+      setBillingError(err instanceof Error ? err.message : 'Unable to complete subscription renewal.');
+    } finally {
+      setRenewingPlan(null);
+    }
+  };
+
+  const handleDownloadInvoice = async (payment: CentrePaymentRecord) => {
+    setBillingError(null);
+    try {
+      await downloadCentreInvoice(payment.id, payment.invoice_number);
+    } catch (err: unknown) {
+      setBillingError(err instanceof Error ? err.message : 'Unable to download invoice.');
+    }
+  };
+
+  const handleCreateRecruitmentRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!reqRole.trim()) {
+      setReqError('Role is required.');
+      return;
+    }
+    setReqSaving(true);
+    setReqError(null);
+    setReqSuccess(null);
+    try {
+      const created = await createCentreRecruitmentRequest({
+        role: reqRole.trim(),
+        urgency: reqUrgency,
+        headcount: Math.max(1, reqHeadcount),
+        notes: reqNotes.trim(),
+      });
+      setRecruitmentRequests((prev) => [created, ...prev]);
+      setReqRole('');
+      setReqUrgency('standard');
+      setReqHeadcount(1);
+      setReqNotes('');
+      setRequestModalOpen(false);
+      setReqSuccess(`Recruitment request submitted for "${created.role}".`);
+    } catch (err: unknown) {
+      setReqError(err instanceof Error ? err.message : 'Unable to submit recruitment request.');
+    } finally {
+      setReqSaving(false);
+    }
+  };
 
   const handleMarkSelected = async (app: CentreVacancyApplicationItem) => {
     setPipelineError(null);
@@ -1399,6 +1538,227 @@ export default function CentreDashboardPage(): ReactNode {
                 </>
               )}
             </Card>
+
+            <Card className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 flex flex-col gap-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-slate-900">
+                    Billing &amp; Subscription
+                  </h2>
+                  <p className="text-sm text-slate-600 mt-1">
+                    Manage your centre hiring plan, renew before expiry, and download GST invoices.
+                  </p>
+                </div>
+                <CreditCard className="text-accent-teal shrink-0" size={22} />
+              </div>
+
+              {billingSuccess && <Alert variant="success" title="Updated" description={billingSuccess} />}
+              {billingError && <Alert variant="error" title="Error" description={billingError} />}
+
+              {billingLoading ? (
+                <div className="flex items-center gap-2 text-sm text-slate-600 py-4">
+                  <RefreshCw className="animate-spin text-accent-teal" size={16} />
+                  <span>Loading subscription and invoices...</span>
+                </div>
+              ) : billingOverview ? (
+                <div className="flex flex-col gap-5">
+                  {(billingOverview.subscription.renewal_reminder ||
+                    billingOverview.subscription.is_expired) && (
+                    <Alert
+                      variant="warning"
+                      title={
+                        billingOverview.subscription.is_expired
+                          ? 'Subscription Expired'
+                          : 'Renewal Reminder'
+                      }
+                      description={
+                        billingOverview.subscription.is_expired
+                          ? 'Your centre subscription has expired. Renew a plan below to keep hiring uninterrupted.'
+                          : `Your ${billingOverview.subscription.plan_name} expires in ${billingOverview.subscription.days_remaining ?? 0} days. Renew early to extend your expiry date.`
+                      }
+                    />
+                  )}
+
+                  <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-semibold text-slate-900">
+                          {billingOverview.subscription.plan_name}
+                        </h3>
+                        <Badge
+                          variant={
+                            billingOverview.subscription.is_active &&
+                            !billingOverview.subscription.is_expired
+                              ? 'teal'
+                              : 'orange'
+                          }
+                        >
+                          {billingOverview.subscription.is_active &&
+                          !billingOverview.subscription.is_expired
+                            ? 'Active'
+                            : 'Inactive'}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                        <span>Base Fee: INR {billingOverview.subscription.amount}</span>
+                        {billingOverview.subscription.expiry_date && (
+                          <span>
+                            Expires:{' '}
+                            {new Date(billingOverview.subscription.expiry_date).toLocaleDateString()}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {billingOverview.available_plans.map((plan) => (
+                      <div
+                        key={plan.plan_code}
+                        className="border border-slate-200 rounded-xl p-4 flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex flex-col gap-1">
+                          <h4 className="font-semibold text-slate-900">{plan.plan_name}</h4>
+                          <p className="text-xs text-slate-600">
+                            INR {plan.amount} + INR {plan.gst_amount} GST (18%) ={' '}
+                            <strong className="text-slate-900">INR {plan.total_amount}</strong>
+                          </p>
+                          <p className="text-xs text-slate-500">{plan.duration_days} days access</p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant={plan.plan_code === 'annual' ? 'teal' : 'outline'}
+                          size="sm"
+                          disabled={renewingPlan !== null}
+                          onClick={() => handleRenewPlan(plan.plan_code)}
+                        >
+                          {renewingPlan === plan.plan_code
+                            ? 'Processing...'
+                            : billingOverview.subscription.is_active
+                              ? 'Renew Plan'
+                              : 'Activate Plan'}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <h3 className="text-sm font-semibold text-slate-800">Payment History &amp; Invoices</h3>
+                    {billingOverview.payments.length === 0 ? (
+                      <div className="border border-dashed border-slate-200 rounded-xl p-4 text-center text-sm text-slate-600">
+                        No payments recorded yet.
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-2">
+                        {billingOverview.payments.map((payment) => (
+                          <div
+                            key={payment.id}
+                            className="border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-semibold text-slate-900">
+                                  {payment.invoice_number}
+                                </span>
+                                <Badge variant={payment.status === 'captured' ? 'teal' : 'orange'}>
+                                  {payment.status_label}
+                                </Badge>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                                <span>{payment.plan_name}</span>
+                                <span>Total: INR {payment.total_amount}</span>
+                                <span>
+                                  {new Date(payment.paid_at || payment.created_at).toLocaleDateString()}
+                                </span>
+                              </div>
+                            </div>
+                            {payment.status === 'captured' && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                icon={<FileText size={14} />}
+                                onClick={() => handleDownloadInvoice(payment)}
+                              >
+                                Download Invoice
+                              </Button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </Card>
+
+            {profile.is_verified && (
+              <Card className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 flex flex-col gap-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-slate-900">
+                      Assisted Recruitment Requests
+                    </h2>
+                    <p className="text-sm text-slate-600 mt-1">
+                      Ask TheraLink&apos;s recruitment team to actively source therapists for urgent or specialised roles.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="teal"
+                    size="sm"
+                    icon={<Headphones size={15} />}
+                    onClick={() => {
+                      setReqError(null);
+                      setRequestModalOpen(true);
+                    }}
+                  >
+                    Raise Recruitment Request
+                  </Button>
+                </div>
+
+                {reqSuccess && <Alert variant="success" title="Submitted" description={reqSuccess} />}
+
+                {requestsLoading ? (
+                  <div className="flex items-center gap-2 text-sm text-slate-600 py-4">
+                    <RefreshCw className="animate-spin text-accent-teal" size={16} />
+                    <span>Loading recruitment requests...</span>
+                  </div>
+                ) : recruitmentRequests.length === 0 ? (
+                  <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-sm text-slate-600">
+                    No assisted recruitment requests raised yet.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {recruitmentRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        className="border border-slate-200 rounded-xl p-4 flex flex-col gap-2 bg-slate-50/40"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-semibold text-slate-900">{req.role}</h3>
+                            <Badge variant={req.urgency === 'critical' || req.urgency === 'urgent' ? 'orange' : 'blue'}>
+                              {req.urgency_label}
+                            </Badge>
+                            <Badge variant="teal">{req.status_label}</Badge>
+                          </div>
+                          <span className="text-xs font-medium text-slate-700">
+                            Headcount: {req.headcount}
+                          </span>
+                        </div>
+                        {req.notes && <p className="text-xs text-slate-600">{req.notes}</p>}
+                        {req.admin_notes && (
+                          <p className="text-xs text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-3 py-1.5">
+                            TheraLink Update: {req.admin_notes}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            )}
           </>
         ) : null}
       </main>
@@ -2159,6 +2519,105 @@ export default function CentreDashboardPage(): ReactNode {
                 </Button>
                 <Button type="submit" variant="teal" disabled={offerSaving}>
                   {offerSaving ? 'Sending...' : 'Send Offer'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {requestModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="recruitment-request-modal-title"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-lg p-6 flex flex-col gap-4 shadow-xl">
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-3">
+              <h2
+                id="recruitment-request-modal-title"
+                className="font-display text-lg font-bold text-slate-900"
+              >
+                Raise Recruitment Request
+              </h2>
+              <button
+                type="button"
+                aria-label="Close recruitment request modal"
+                onClick={() => setRequestModalOpen(false)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {reqError && <Alert variant="error" title="Error" description={reqError} />}
+
+            <form onSubmit={handleCreateRecruitmentRequest} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="req-role" className="text-sm font-semibold text-slate-800">
+                  Role Needed
+                </label>
+                <Input
+                  id="req-role"
+                  value={reqRole}
+                  onChange={(e) => setReqRole(e.target.value)}
+                  placeholder="e.g. Senior ABA Therapist"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="req-urgency" className="text-sm font-semibold text-slate-800">
+                    Urgency
+                  </label>
+                  <select
+                    id="req-urgency"
+                    value={reqUrgency}
+                    onChange={(e) => setReqUrgency(e.target.value as RecruitmentUrgency)}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                  >
+                    <option value="standard">Standard</option>
+                    <option value="urgent">Urgent</option>
+                    <option value="critical">Critical</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="req-headcount" className="text-sm font-semibold text-slate-800">
+                    Headcount
+                  </label>
+                  <Input
+                    id="req-headcount"
+                    type="number"
+                    min={1}
+                    value={reqHeadcount}
+                    onChange={(e) => setReqHeadcount(Number(e.target.value) || 1)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="req-notes" className="text-sm font-semibold text-slate-800">
+                  Notes &amp; Requirements
+                </label>
+                <textarea
+                  id="req-notes"
+                  rows={3}
+                  value={reqNotes}
+                  onChange={(e) => setReqNotes(e.target.value)}
+                  placeholder="Qualifications, language preferences, salary budget..."
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setRequestModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="teal" disabled={reqSaving}>
+                  {reqSaving ? 'Submitting...' : 'Submit Request'}
                 </Button>
               </div>
             </form>

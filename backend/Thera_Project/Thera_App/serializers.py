@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest
 
 class VacancySerializer(serializers.ModelSerializer):
     class Meta:
@@ -1028,6 +1028,130 @@ class CentreTherapistSerializer(serializers.ModelSerializer):
         if not centre:
             return False
         return JobApplication.objects.filter(therapist=obj, vacancy__centre=centre).exists()
+
+
+class CentreSubscriptionSerializer(serializers.ModelSerializer):
+    days_remaining = serializers.SerializerMethodField()
+    is_expired = serializers.SerializerMethodField()
+    renewal_reminder = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CentreSubscription
+        fields = [
+            'id',
+            'plan_name',
+            'amount',
+            'is_active',
+            'start_date',
+            'expiry_date',
+            'days_remaining',
+            'is_expired',
+            'renewal_reminder',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_days_remaining(self, obj):
+        if not obj.expiry_date:
+            return None
+        from django.utils import timezone
+        delta = obj.expiry_date - timezone.now()
+        return max(delta.days, 0)
+
+    def get_is_expired(self, obj):
+        if not obj.expiry_date:
+            return False
+        from django.utils import timezone
+        return obj.expiry_date <= timezone.now()
+
+    def get_renewal_reminder(self, obj):
+        if not obj.expiry_date:
+            return False
+        from django.utils import timezone
+        days = (obj.expiry_date - timezone.now()).days
+        return days <= 30
+
+
+class CentrePaymentSerializer(serializers.ModelSerializer):
+    status_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CentrePayment
+        fields = [
+            'id',
+            'invoice_number',
+            'plan_name',
+            'order_id',
+            'payment_id',
+            'amount',
+            'gst_rate',
+            'gst_amount',
+            'total_amount',
+            'status',
+            'status_label',
+            'paid_at',
+            'created_at',
+        ]
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+
+class CentreBillingRenewSerializer(serializers.Serializer):
+    plan_code = serializers.ChoiceField(
+        choices=[('annual', 'Annual Centre Hiring Plan'), ('quarterly', 'Quarterly Centre Hiring Plan')],
+        default='annual',
+    )
+
+
+class CentrePaymentVerifySerializer(serializers.Serializer):
+    razorpay_order_id = serializers.CharField(max_length=255)
+    razorpay_payment_id = serializers.CharField(max_length=255)
+    razorpay_signature = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
+
+
+class RecruitmentRequestSerializer(serializers.ModelSerializer):
+    centre_name = serializers.CharField(source='centre.centre_name', read_only=True)
+    centre_email = serializers.EmailField(source='centre.user.email', read_only=True)
+    urgency_label = serializers.SerializerMethodField()
+    status_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RecruitmentRequest
+        fields = [
+            'id',
+            'centre',
+            'centre_name',
+            'centre_email',
+            'role',
+            'urgency',
+            'urgency_label',
+            'headcount',
+            'notes',
+            'status',
+            'status_label',
+            'admin_notes',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'centre', 'centre_name', 'centre_email', 'status', 'admin_notes', 'created_at', 'updated_at']
+
+    def get_urgency_label(self, obj):
+        return obj.get_urgency_display()
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+    def validate_headcount(self, value):
+        if value < 1:
+            raise serializers.ValidationError('Headcount must be at least 1.')
+        return value
+
+
+class AdminRecruitmentRequestUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RecruitmentRequest
+        fields = ['status', 'admin_notes']
 
 
 

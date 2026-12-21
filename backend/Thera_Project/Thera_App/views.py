@@ -16,7 +16,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer,
@@ -35,6 +35,9 @@ from .serializers import (
     CentreScheduleInterviewSerializer, CentreInterviewFeedbackSerializer,
     CentreSelectCandidateSerializer, CentreOfferCreateSerializer,
     CentreOfferStatusUpdateSerializer,
+    CentreSubscriptionSerializer, CentrePaymentSerializer,
+    CentreBillingRenewSerializer, CentrePaymentVerifySerializer,
+    RecruitmentRequestSerializer, AdminRecruitmentRequestUpdateSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -1942,6 +1945,314 @@ class CentreRecruitmentHistoryView(APIView):
                 }
             )
         return Response(history_rows, status=status.HTTP_200_OK)
+
+
+CENTRE_SUBSCRIPTION_PLANS = {
+    'annual': {
+        'plan_code': 'annual',
+        'plan_name': 'Annual Centre Hiring Plan',
+        'amount': '4999.00',
+        'duration_days': 365,
+    },
+    'quarterly': {
+        'plan_code': 'quarterly',
+        'plan_name': 'Quarterly Centre Hiring Plan',
+        'amount': '1999.00',
+        'duration_days': 90,
+    },
+}
+
+
+def _get_or_create_centre_subscription(centre):
+    subscription, _ = CentreSubscription.objects.get_or_create(
+        centre=centre,
+        defaults={
+            'plan_name': 'Annual Centre Hiring Plan',
+            'amount': 4999.00,
+            'is_active': False,
+        },
+    )
+    return subscription
+
+
+def _centre_plan_summary():
+    from decimal import Decimal
+    plans = []
+    for code, item in CENTRE_SUBSCRIPTION_PLANS.items():
+        base = Decimal(item['amount'])
+        gst = (base * Decimal('0.18')).quantize(Decimal('0.01'))
+        plans.append(
+            {
+                'plan_code': code,
+                'plan_name': item['plan_name'],
+                'amount': str(base),
+                'gst_amount': str(gst),
+                'total_amount': str(base + gst),
+                'duration_days': item['duration_days'],
+            }
+        )
+    return plans
+
+
+class CentreBillingOverviewView(APIView):
+    permission_classes = [IsCentreUser]
+
+    def get(self, request, *args, **kwargs):
+        centre = request.user.centre_profile
+        subscription = _get_or_create_centre_subscription(centre)
+        payments = CentrePayment.objects.filter(centre=centre).order_by('-created_at')
+        return Response(
+            {
+                'subscription': CentreSubscriptionSerializer(subscription).data,
+                'available_plans': _centre_plan_summary(),
+                'payments': CentrePaymentSerializer(payments, many=True).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class CentreSubscriptionRenewView(APIView):
+    permission_classes = [IsCentreUser]
+
+    def post(self, request, *args, **kwargs):
+        import uuid as uuid_lib
+        from decimal import Decimal
+        from .payments import get_razorpay_client
+
+        centre = request.user.centre_profile
+        serializer = CentreBillingRenewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        plan_code = serializer.validated_data['plan_code']
+        plan = CENTRE_SUBSCRIPTION_PLANS[plan_code]
+
+        subscription = _get_or_create_centre_subscription(centre)
+        base_amount = Decimal(plan['amount'])
+        gst_amount = (base_amount * Decimal('0.18')).quantize(Decimal('0.01'))
+        total_amount = base_amount + gst_amount
+        paise_amount = int(total_amount * 100)
+
+        key_id = getattr(settings, 'RAZORPAY_KEY_ID', '') or ''
+        key_secret = getattr(settings, 'RAZORPAY_KEY_SECRET', '') or ''
+        order_id = None
+
+        if key_id and key_secret:
+            try:
+                client = get_razorpay_client()
+                order = client.order.create(
+                    {
+                        'amount': paise_amount,
+                        'currency': 'INR',
+                        'payment_capture': 1,
+                        'notes': {'centre_id': str(centre.id), 'plan_code': plan_code},
+                    }
+                )
+                order_id = order.get('id')
+            except Exception:
+                order_id = None
+
+        if not order_id:
+            order_id = f"order_local_{uuid_lib.uuid4().hex[:14]}"
+
+        invoice_number = f"TL-CDC-{timezone.now().year}-{uuid_lib.uuid4().hex[:6].upper()}"
+        payment = CentrePayment.objects.create(
+            centre=centre,
+            subscription=subscription,
+            invoice_number=invoice_number,
+            plan_name=plan['plan_name'],
+            order_id=order_id,
+            amount=base_amount,
+            gst_rate=Decimal('18.00'),
+            gst_amount=gst_amount,
+            total_amount=total_amount,
+            status='created',
+        )
+
+        return Response(
+            {
+                'order_id': order_id,
+                'invoice_number': payment.invoice_number,
+                'plan_code': plan_code,
+                'plan_name': plan['plan_name'],
+                'amount': str(base_amount),
+                'gst_amount': str(gst_amount),
+                'total_amount': str(total_amount),
+                'amount_paise': paise_amount,
+                'currency': 'INR',
+                'key_id': key_id,
+                'test_mode': order_id.startswith('order_local_'),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CentrePaymentVerifyView(APIView):
+    permission_classes = [IsCentreUser]
+
+    def post(self, request, *args, **kwargs):
+        from datetime import timedelta
+        from django.shortcuts import get_object_or_404
+        from .payments import get_razorpay_client
+
+        centre = request.user.centre_profile
+        serializer = CentrePaymentVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        order_id = data['razorpay_order_id']
+        payment_id = data['razorpay_payment_id']
+        signature = data.get('razorpay_signature', '')
+
+        payment = get_object_or_404(CentrePayment, order_id=order_id, centre=centre)
+
+        if not order_id.startswith('order_local_'):
+            client = get_razorpay_client()
+            try:
+                client.utility.verify_payment_signature(
+                    {
+                        'razorpay_order_id': order_id,
+                        'razorpay_payment_id': payment_id,
+                        'razorpay_signature': signature,
+                    }
+                )
+            except Exception:
+                payment.status = 'failed'
+                payment.save(update_fields=['status', 'updated_at'])
+                return Response(
+                    {'detail': 'Payment signature verification failed.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        now = timezone.now()
+        payment.payment_id = payment_id
+        payment.signature = signature
+        payment.status = 'captured'
+        payment.paid_at = now
+        payment.save(update_fields=['payment_id', 'signature', 'status', 'paid_at', 'updated_at'])
+
+        duration_days = 90 if 'Quarterly' in payment.plan_name else 365
+        subscription = _get_or_create_centre_subscription(centre)
+        base_start = (
+            subscription.expiry_date
+            if subscription.is_active and subscription.expiry_date and subscription.expiry_date > now
+            else now
+        )
+        if not subscription.is_active or not subscription.start_date:
+            subscription.start_date = now
+        subscription.plan_name = payment.plan_name
+        subscription.amount = payment.amount
+        subscription.is_active = True
+        subscription.expiry_date = base_start + timedelta(days=duration_days)
+        subscription.save(
+            update_fields=['plan_name', 'amount', 'is_active', 'start_date', 'expiry_date', 'updated_at']
+        )
+
+        return Response(
+            {
+                'subscription': CentreSubscriptionSerializer(subscription).data,
+                'payment': CentrePaymentSerializer(payment).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class CentreInvoiceDownloadView(APIView):
+    permission_classes = [IsCentreUser]
+
+    def get(self, request, payment_id, *args, **kwargs):
+        from django.http import HttpResponse
+        from django.shortcuts import get_object_or_404
+        from django.utils.html import escape
+
+        centre = request.user.centre_profile
+        payment = get_object_or_404(CentrePayment, pk=payment_id, centre=centre)
+        if payment.status != 'captured':
+            return Response(
+                {'detail': 'Invoice is only available for captured payments.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        paid_date = (payment.paid_at or payment.created_at).strftime('%Y-%m-%d')
+        html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>GST Invoice {escape(payment.invoice_number)}</title>
+  <style>
+    body {{ font-family: Arial, sans-serif; color: #0F172A; margin: 40px; }}
+    .header {{ display: flex; justify-content: space-between; border-bottom: 2px solid #0D9488; padding-bottom: 16px; }}
+    .title {{ font-size: 22px; font-weight: 700; color: #0D9488; }}
+    table {{ width: 100%; border-collapse: collapse; margin-top: 24px; }}
+    th, td {{ border: 1px solid #E2E8F0; padding: 10px 12px; text-align: left; }}
+    th {{ background: #F8FAFC; }}
+    .right {{ text-align: right; }}
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">TheraLink Tax Invoice (GST)</div>
+      <p>TheraLink Healthcare Solutions Pvt. Ltd.</p>
+    </div>
+    <div>
+      <p><strong>Invoice No:</strong> {escape(payment.invoice_number)}</p>
+      <p><strong>Date:</strong> {paid_date}</p>
+      <p><strong>Payment ID:</strong> {escape(payment.payment_id or payment.order_id)}</p>
+    </div>
+  </div>
+  <h3>Billed To</h3>
+  <p><strong>{escape(centre.centre_name)}</strong><br />
+  {escape(centre.location)}<br />
+  {escape(centre.user.email)}</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Description</th>
+        <th class="right">Taxable Value (INR)</th>
+        <th class="right">GST ({payment.gst_rate}%)</th>
+        <th class="right">Total (INR)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>{escape(payment.plan_name)}</td>
+        <td class="right">{payment.amount}</td>
+        <td class="right">{payment.gst_amount}</td>
+        <td class="right"><strong>{payment.total_amount}</strong></td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>"""
+        response = HttpResponse(html, content_type='text/html; charset=utf-8')
+        response['Content-Disposition'] = f'attachment; filename="invoice-{payment.invoice_number}.html"'
+        return response
+
+
+class CentreRecruitmentRequestListCreateView(generics.ListCreateAPIView):
+    serializer_class = RecruitmentRequestSerializer
+    permission_classes = [IsVerifiedCentre]
+
+    def get_queryset(self):
+        return RecruitmentRequest.objects.filter(centre=self.request.user.centre_profile).order_by('-created_at')
+
+    def perform_create(self, serializer):
+        serializer.save(centre=self.request.user.centre_profile)
+
+
+class AdminRecruitmentRequestListView(generics.ListAPIView):
+    serializer_class = RecruitmentRequestSerializer
+    permission_classes = [IsAdminUser]
+    queryset = RecruitmentRequest.objects.select_related('centre', 'centre__user').order_by('-created_at')
+
+
+class AdminRecruitmentRequestDetailView(generics.RetrieveUpdateAPIView):
+    permission_classes = [IsAdminUser]
+    queryset = RecruitmentRequest.objects.select_related('centre', 'centre__user')
+
+    def get_serializer_class(self):
+        if self.request.method in ('PATCH', 'PUT'):
+            return AdminRecruitmentRequestUpdateSerializer
+        return RecruitmentRequestSerializer
 
 
 
