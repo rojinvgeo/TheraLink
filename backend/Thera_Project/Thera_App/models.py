@@ -743,6 +743,7 @@ class RecruitmentRequest(models.Model):
     headcount = models.PositiveIntegerField(default=1)
     notes = models.TextField(blank=True, default='')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='submitted')
+    is_paid = models.BooleanField(default=False)
     admin_notes = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -1135,6 +1136,76 @@ class SupportTicket(models.Model):
 
     def __str__(self):
         return f"[{self.status}] {self.subject} ({self.requester_email})"
+
+
+class PlatformPayment(models.Model):
+    PAYMENT_TYPE_CHOICES = [
+        ('centre_subscription', 'Centre Subscription'),
+        ('featured_job', 'Featured Job Boost'),
+        ('recruitment_service', 'Recruitment Service'),
+        ('partner_subscription', 'Partner Subscription'),
+    ]
+
+    STATUS_CHOICES = [
+        ('created', 'Created'),
+        ('captured', 'Captured'),
+        ('failed', 'Failed'),
+        ('refunded', 'Refunded'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        'auth.User',
+        on_delete=models.CASCADE,
+        related_name='platform_payments',
+    )
+    centre = models.ForeignKey(
+        CentreProfile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='platform_payments',
+    )
+    partner = models.ForeignKey(
+        PartnerProfile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='platform_payments',
+    )
+    vacancy = models.ForeignKey(
+        Vacancy,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='platform_payments',
+    )
+    recruitment_request = models.ForeignKey(
+        RecruitmentRequest,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='platform_payments',
+    )
+    payment_type = models.CharField(max_length=30, choices=PAYMENT_TYPE_CHOICES)
+    description = models.CharField(max_length=255, blank=True, default='')
+    order_id = models.CharField(max_length=255, unique=True)
+    payment_id = models.CharField(max_length=255, blank=True, null=True)
+    signature = models.CharField(max_length=255, blank=True, null=True)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('18.00'))
+    gst_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    status = models.CharField(max_length=50, choices=STATUS_CHOICES, default='created')
+    paid_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.payment_type} | {self.order_id} ({self.status})"
 
 
 

@@ -109,7 +109,21 @@ test.describe('Story 10.6: Centre Subscription, Invoices, Renewals & Recruitment
     });
 
     await page.route('**/api/v1/centre/vacancies/', async (route) => {
-      await route.fulfill({ json: [] });
+      await route.fulfill({
+        json: [
+          {
+            id: 'vac-131-1',
+            title: 'Pediatric OT',
+            slug: 'pediatric-ot',
+            status: 'active',
+            approval_status: 'approved',
+            is_featured: false,
+            location: 'Bengaluru',
+            employment_type: 'full_time',
+            summary: 'Full-time Pediatric OT role',
+          },
+        ],
+      });
     });
 
     await page.route('**/api/v1/centre/therapists/', async (route) => {
@@ -225,12 +239,46 @@ test.describe('Story 10.6: Centre Subscription, Invoices, Renewals & Recruitment
         notes: payload.notes,
         status: 'submitted',
         status_label: 'Submitted',
+        is_paid: false,
         admin_notes: '',
         created_at: '2026-12-21T12:05:00Z',
         updated_at: '2026-12-21T12:05:00Z',
       };
       requestsState.unshift(created);
       await route.fulfill({ status: 201, json: created });
+    });
+
+    await page.route('**/api/v1/payments/checkout/', async (route) => {
+      const payload = route.request().postDataJSON() as { payment_type: string };
+      await route.fulfill({
+        status: 201,
+        json: {
+          id: 'plat-131-1',
+          order_id: `order_local_${payload.payment_type}`,
+          payment_type: payload.payment_type,
+          description: payload.payment_type,
+          amount: payload.payment_type === 'featured_job' ? '999' : '2999',
+          gst_amount: payload.payment_type === 'featured_job' ? '179.82' : '539.82',
+          total_amount: payload.payment_type === 'featured_job' ? '1178.82' : '3538.82',
+          amount_paise: payload.payment_type === 'featured_job' ? 117882 : 353882,
+          currency: 'INR',
+          key_id: '',
+          test_mode: true,
+        },
+      });
+    });
+
+    await page.route('**/api/v1/payments/verify/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: {
+          success: true,
+          payment: {
+            id: 'plat-131-1',
+            status: 'captured',
+          },
+        },
+      });
     });
 
     await page.goto('/centre/dashboard');
@@ -261,5 +309,15 @@ test.describe('Story 10.6: Centre Subscription, Invoices, Renewals & Recruitment
     await expect(page.getByText('Recruitment request submitted for "Senior ABA Therapist".')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Senior ABA Therapist' })).toBeVisible();
     await expect(page.getByText('Headcount: 2')).toBeVisible();
+
+    // Story 13.1: Pay recruitment service fee
+    await page.getByRole('button', { name: /Pay Service Fee/ }).click();
+    await expect(page.getByText('Recruitment service payment completed for "Senior ABA Therapist".')).toBeVisible();
+    await expect(page.getByText('Service Paid')).toBeVisible();
+
+    // Story 13.1: Boost vacancy as Featured
+    await page.getByRole('button', { name: /Boost Featured/ }).click();
+    await expect(page.getByText('Featured boost activated for "Pediatric OT".')).toBeVisible();
+    await expect(page.getByText('Featured', { exact: true })).toBeVisible();
   });
 });

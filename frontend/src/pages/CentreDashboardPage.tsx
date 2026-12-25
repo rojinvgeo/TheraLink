@@ -63,6 +63,8 @@ import {
   downloadCentreInvoice,
   getCentreRecruitmentRequests,
   createCentreRecruitmentRequest,
+  initiatePlatformCheckout,
+  verifyPlatformPayment,
 } from '../api/centres';
 import type {
   CentreProfileData,
@@ -226,6 +228,7 @@ export default function CentreDashboardPage(): ReactNode {
   const [billingError, setBillingError] = useState<string | null>(null);
   const [billingSuccess, setBillingSuccess] = useState<string | null>(null);
   const [renewingPlan, setRenewingPlan] = useState<'annual' | 'quarterly' | null>(null);
+  const [payingTargetId, setPayingTargetId] = useState<string | null>(null);
 
   const [recruitmentRequests, setRecruitmentRequests] = useState<CentreRecruitmentRequestItem[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
@@ -417,6 +420,96 @@ export default function CentreDashboardPage(): ReactNode {
       await downloadCentreInvoice(payment.id, payment.invoice_number);
     } catch (err: unknown) {
       setBillingError(err instanceof Error ? err.message : 'Unable to download invoice.');
+    }
+  };
+
+  const executePlatformCheckout = async (order: {
+    order_id: string;
+    key_id: string;
+    amount_paise: number;
+    currency: string;
+    description: string;
+    test_mode: boolean;
+  }) => {
+    const RazorpayCtor = (
+      window as unknown as { Razorpay?: new (opts: Record<string, unknown>) => { open: () => void } }
+    ).Razorpay;
+
+    if (!order.test_mode && order.key_id && RazorpayCtor) {
+      await new Promise<void>((resolve, reject) => {
+        const rz = new RazorpayCtor({
+          key: order.key_id,
+          amount: order.amount_paise,
+          currency: order.currency,
+          name: 'TheraLink',
+          description: order.description,
+          order_id: order.order_id,
+          handler: async (resp: {
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }) => {
+            try {
+              await verifyPlatformPayment(resp);
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+          },
+          modal: {
+            ondismiss: () => reject(new Error('Payment cancelled.')),
+          },
+        });
+        rz.open();
+      });
+    } else {
+      await verifyPlatformPayment({
+        razorpay_order_id: order.order_id,
+        razorpay_payment_id: `pay_local_${Date.now()}`,
+        razorpay_signature: 'local_test_sig',
+      });
+    }
+  };
+
+  const handleBoostFeaturedVacancy = async (vacancy: Vacancy) => {
+    setPayingTargetId(vacancy.id);
+    setVacancyError(null);
+    setVacancySuccess(null);
+    try {
+      const order = await initiatePlatformCheckout({
+        payment_type: 'featured_job',
+        vacancy_id: vacancy.id,
+      });
+      await executePlatformCheckout(order);
+      setVacancies((prev) =>
+        prev.map((item) => (item.id === vacancy.id ? { ...item, isFeatured: true } : item))
+      );
+      setVacancySuccess(`Featured boost activated for "${vacancy.title}".`);
+    } catch (err: unknown) {
+      setVacancyError(err instanceof Error ? err.message : 'Unable to activate featured job boost.');
+    } finally {
+      setPayingTargetId(null);
+    }
+  };
+
+  const handlePayRecruitmentService = async (req: CentreRecruitmentRequestItem) => {
+    setPayingTargetId(req.id);
+    setReqError(null);
+    setReqSuccess(null);
+    try {
+      const order = await initiatePlatformCheckout({
+        payment_type: 'recruitment_service',
+        recruitment_request_id: req.id,
+      });
+      await executePlatformCheckout(order);
+      setRecruitmentRequests((prev) =>
+        prev.map((item) => (item.id === req.id ? { ...item, is_paid: true } : item))
+      );
+      setReqSuccess(`Recruitment service payment completed for "${req.role}".`);
+    } catch (err: unknown) {
+      setReqError(err instanceof Error ? err.message : 'Unable to complete recruitment service payment.');
+    } finally {
+      setPayingTargetId(null);
     }
   };
 
@@ -1143,6 +1236,7 @@ export default function CentreDashboardPage(): ReactNode {
                               <div className="flex items-center gap-2 flex-wrap">
                                 <h3 className="font-semibold text-slate-900">{vacancy.title}</h3>
                                 <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+                                {vacancy.isFeatured && <Badge variant="orange">Featured</Badge>}
                               </div>
                               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
                                 {vacancy.location && <span>{vacancy.location}</span>}
@@ -1154,6 +1248,18 @@ export default function CentreDashboardPage(): ReactNode {
                             </div>
 
                             <div className="flex items-center gap-2 flex-wrap shrink-0">
+                              {!vacancy.isFeatured && (
+                                <Button
+                                  type="button"
+                                  variant="orange"
+                                  size="sm"
+                                  icon={<Star size={14} />}
+                                  disabled={payingTargetId === vacancy.id}
+                                  onClick={() => handleBoostFeaturedVacancy(vacancy)}
+                                >
+                                  {payingTargetId === vacancy.id ? 'Processing...' : 'Boost Featured (₹999)'}
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 variant="teal"
@@ -1742,10 +1848,25 @@ export default function CentreDashboardPage(): ReactNode {
                               {req.urgency_label}
                             </Badge>
                             <Badge variant="teal">{req.status_label}</Badge>
+                            {req.is_paid && <Badge variant="teal">Service Paid</Badge>}
                           </div>
-                          <span className="text-xs font-medium text-slate-700">
-                            Headcount: {req.headcount}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-medium text-slate-700">
+                              Headcount: {req.headcount}
+                            </span>
+                            {!req.is_paid && (
+                              <Button
+                                type="button"
+                                variant="orange"
+                                size="sm"
+                                icon={<CreditCard size={14} />}
+                                disabled={payingTargetId === req.id}
+                                onClick={() => handlePayRecruitmentService(req)}
+                              >
+                                {payingTargetId === req.id ? 'Processing...' : 'Pay Service Fee (₹2,999)'}
+                              </Button>
+                            )}
+                          </div>
                         </div>
                         {req.notes && <p className="text-xs text-slate-600">{req.notes}</p>}
                         {req.admin_notes && (

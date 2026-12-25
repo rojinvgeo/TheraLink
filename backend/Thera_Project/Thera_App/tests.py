@@ -3618,6 +3618,144 @@ class AdminReportsTestCase(APITestCase):
         )
 
 
+class PlatformPaymentsTestCase(APITestCase):
+    def setUp(self):
+        from .models import CentreProfile, RecruitmentRequest, Vacancy
+
+        self.centre_user = User.objects.create_user(
+            username='pay-centre@theralink.in',
+            email='pay-centre@theralink.in',
+            password='StrongPassword123!',
+        )
+        self.centre = CentreProfile.objects.create(
+            user=self.centre_user,
+            centre_name='Sunshine CDC',
+            contact_person='Asha',
+            phone_number='9876500111',
+            location='Bengaluru',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.other_user = User.objects.create_user(
+            username='other-centre@theralink.in',
+            email='other-centre@theralink.in',
+            password='StrongPassword123!',
+        )
+        CentreProfile.objects.create(
+            user=self.other_user,
+            centre_name='Other CDC',
+            contact_person='Ravi',
+            phone_number='9876500222',
+            location='Pune',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.vacancy = Vacancy.objects.create(
+            centre=self.centre,
+            title='Occupational Therapist',
+            slug='ot-sunshine-pay-test',
+            status='active',
+            approval_status='approved',
+            is_featured=False,
+            summary='OT role',
+        )
+        self.req = RecruitmentRequest.objects.create(
+            centre=self.centre,
+            role='Senior Speech Therapist',
+            urgency='urgent',
+            headcount=2,
+        )
+
+    def test_featured_job_checkout_and_signature_verification(self):
+        from unittest.mock import MagicMock, patch
+
+        self.client.force_authenticate(user=self.centre_user)
+
+        with patch('Thera_App.payments.get_razorpay_client') as mock_rz, self.settings(
+            RAZORPAY_KEY_ID='rzp_test_key', RAZORPAY_KEY_SECRET='rzp_test_secret'
+        ):
+            mock_client = MagicMock()
+            mock_client.order.create.return_value = {'id': 'order_rzp_feat_1'}
+            mock_rz.return_value = mock_client
+
+            checkout_resp = self.client.post(
+                '/api/v1/payments/checkout/',
+                {'payment_type': 'featured_job', 'vacancy_id': str(self.vacancy.id)},
+                format='json',
+            )
+            self.assertEqual(checkout_resp.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(checkout_resp.data['amount'], '999')
+            self.assertEqual(checkout_resp.data['gst_amount'], '179.82')
+            self.assertEqual(checkout_resp.data['total_amount'], '1178.82')
+
+            mock_client.utility.verify_payment_signature.side_effect = Exception('Bad signature')
+            bad_verify = self.client.post(
+                '/api/v1/payments/verify/',
+                {
+                    'razorpay_order_id': 'order_rzp_feat_1',
+                    'razorpay_payment_id': 'pay_rzp_1',
+                    'razorpay_signature': 'bad_sig',
+                },
+                format='json',
+            )
+            self.assertEqual(bad_verify.status_code, status.HTTP_400_BAD_REQUEST)
+            self.vacancy.refresh_from_db()
+            self.assertFalse(self.vacancy.is_featured)
+
+            mock_client.utility.verify_payment_signature.side_effect = None
+            ok_verify = self.client.post(
+                '/api/v1/payments/verify/',
+                {
+                    'razorpay_order_id': 'order_rzp_feat_1',
+                    'razorpay_payment_id': 'pay_rzp_1',
+                    'razorpay_signature': 'good_sig',
+                },
+                format='json',
+            )
+            self.assertEqual(ok_verify.status_code, status.HTTP_200_OK)
+            self.vacancy.refresh_from_db()
+            self.assertTrue(self.vacancy.is_featured)
+
+    def test_recruitment_service_idempotent_webhook_and_ownership(self):
+        import json
+        from .models import PlatformPayment
+
+        self.client.force_authenticate(user=self.other_user)
+        forbidden_resp = self.client.post(
+            '/api/v1/payments/checkout/',
+            {'payment_type': 'featured_job', 'vacancy_id': str(self.vacancy.id)},
+            format='json',
+        )
+        self.assertEqual(forbidden_resp.status_code, status.HTTP_404_NOT_FOUND)
+
+        self.client.force_authenticate(user=self.centre_user)
+        checkout_resp = self.client.post(
+            '/api/v1/payments/checkout/',
+            {'payment_type': 'recruitment_service', 'recruitment_request_id': str(self.req.id)},
+            format='json',
+        )
+        self.assertEqual(checkout_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(checkout_resp.data['amount'], '2999')
+        self.assertEqual(checkout_resp.data['total_amount'], '3538.82')
+        order_id = checkout_resp.data['order_id']
+
+        webhook_body = json.dumps({
+            'event': 'payment.captured',
+            'payload': {'payment': {'entity': {'order_id': order_id, 'id': 'pay_wh_1'}}},
+        })
+        self.client.force_authenticate(user=None)
+        wh1 = self.client.post('/api/v1/payments/webhook/', data=webhook_body, content_type='application/json')
+        wh2 = self.client.post('/api/v1/payments/webhook/', data=webhook_body, content_type='application/json')
+        self.assertEqual(wh1.status_code, status.HTTP_200_OK)
+        self.assertEqual(wh2.status_code, status.HTTP_200_OK)
+
+        self.req.refresh_from_db()
+        self.assertTrue(self.req.is_paid)
+        payment = PlatformPayment.objects.get(order_id=order_id)
+        self.assertEqual(payment.status, 'captured')
+        self.assertEqual(payment.payment_id, 'pay_wh_1')
+
+
 
 
 

@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment
 
 class VacancySerializer(serializers.ModelSerializer):
     centre_name = serializers.SerializerMethodField()
@@ -1249,11 +1249,12 @@ class RecruitmentRequestSerializer(serializers.ModelSerializer):
             'notes',
             'status',
             'status_label',
+            'is_paid',
             'admin_notes',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'centre', 'centre_name', 'centre_email', 'status', 'admin_notes', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'centre', 'centre_name', 'centre_email', 'status', 'is_paid', 'admin_notes', 'created_at', 'updated_at']
 
     def get_urgency_label(self, obj):
         return obj.get_urgency_display()
@@ -1745,6 +1746,36 @@ class AdminSupportTicketSerializer(serializers.ModelSerializer):
         return f"{obj.assigned_to.first_name} {obj.assigned_to.last_name}".strip() or obj.assigned_to.email
 
 
+class PlatformPaymentSerializer(serializers.ModelSerializer):
+    payment_type_label = serializers.CharField(source='get_payment_type_display', read_only=True)
+    status_label = serializers.CharField(source='get_status_display', read_only=True)
+    vacancy_title = serializers.CharField(source='vacancy.title', read_only=True, default='')
+    recruitment_role = serializers.CharField(source='recruitment_request.role', read_only=True, default='')
+
+    class Meta:
+        model = PlatformPayment
+        fields = [
+            'id',
+            'payment_type',
+            'payment_type_label',
+            'description',
+            'order_id',
+            'payment_id',
+            'amount',
+            'gst_rate',
+            'gst_amount',
+            'total_amount',
+            'status',
+            'status_label',
+            'vacancy',
+            'vacancy_title',
+            'recruitment_request',
+            'recruitment_role',
+            'paid_at',
+            'created_at',
+        ]
+
+
 class AdminPartnerSupportTicketSerializer(serializers.ModelSerializer):
     partner_company = serializers.CharField(source='partner.company_name', read_only=True)
     partner_email = serializers.EmailField(source='partner.user.email', read_only=True)
@@ -1777,6 +1808,36 @@ class AdminPartnerSupportTicketSerializer(serializers.ModelSerializer):
         if not obj.assigned_to:
             return ''
         return f"{obj.assigned_to.first_name} {obj.assigned_to.last_name}".strip() or obj.assigned_to.email
+
+
+class PlatformPaymentSerializer(serializers.ModelSerializer):
+    payment_type_label = serializers.CharField(source='get_payment_type_display', read_only=True)
+    status_label = serializers.CharField(source='get_status_display', read_only=True)
+    vacancy_title = serializers.CharField(source='vacancy.title', read_only=True, default='')
+    recruitment_role = serializers.CharField(source='recruitment_request.role', read_only=True, default='')
+
+    class Meta:
+        model = PlatformPayment
+        fields = [
+            'id',
+            'payment_type',
+            'payment_type_label',
+            'description',
+            'order_id',
+            'payment_id',
+            'amount',
+            'gst_rate',
+            'gst_amount',
+            'total_amount',
+            'status',
+            'status_label',
+            'vacancy',
+            'vacancy_title',
+            'recruitment_request',
+            'recruitment_role',
+            'paid_at',
+            'created_at',
+        ]
 
 
 

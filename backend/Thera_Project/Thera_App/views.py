@@ -20,7 +20,7 @@ from .permissions import (
     IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre, IsSuperUser,
     get_admin_permissions, CanManageCMS, CanManageSupport, CanViewActivityLogs,
 )
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer, PartnerAdminVerifySerializer,
@@ -57,6 +57,7 @@ from .serializers import (
     SupportTicketSerializer,
     AdminSupportTicketSerializer,
     AdminPartnerSupportTicketSerializer,
+    PlatformPaymentSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -455,14 +456,20 @@ class RazorpayWebhookView(APIView):
                             payment.payment_id = payment_id
                             payment.status = 'captured'
                             payment.save()
-                            
+
                             # Activate Subscription
-                            subscription, created = PartnerSubscription.objects.get_or_create(partner=payment.partner)
+                            subscription, _ = PartnerSubscription.objects.get_or_create(partner=payment.partner)
                             subscription.is_active = True
                             subscription.start_date = timezone.now()
                             subscription.expiry_date = timezone.now() + timezone.timedelta(days=3 * 365)
                             subscription.save()
                     except RazorpayPayment.DoesNotExist:
+                        pass
+
+                    try:
+                        plat_payment = PlatformPayment.objects.get(order_id=order_id)
+                        _activate_platform_payment(plat_payment, payment_id=payment_id)
+                    except PlatformPayment.DoesNotExist:
                         pass
                         
             return Response({"status": "ok"}, status=status.HTTP_200_OK)
@@ -3149,6 +3156,216 @@ class AdminReportExportView(APIView):
             response = HttpResponse(content, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
+
+
+FEATURED_JOB_BASE_AMOUNT = 999
+RECRUITMENT_SERVICE_BASE_AMOUNT = 2999
+PARTNER_SUBSCRIPTION_BASE_AMOUNT = 2500
+
+
+def _activate_platform_payment(payment, payment_id='', signature=''):
+    """Idempotently capture a PlatformPayment and activate the purchased feature."""
+    from datetime import timedelta
+
+    if payment.status == 'captured':
+        return False
+
+    now = timezone.now()
+    if payment_id:
+        payment.payment_id = payment_id
+    if signature:
+        payment.signature = signature
+    payment.status = 'captured'
+    payment.paid_at = now
+    payment.save(update_fields=['payment_id', 'signature', 'status', 'paid_at', 'updated_at'])
+
+    if payment.payment_type == 'featured_job' and payment.vacancy:
+        if not payment.vacancy.is_featured:
+            payment.vacancy.is_featured = True
+            payment.vacancy.save(update_fields=['is_featured', 'updated_at'])
+    elif payment.payment_type == 'recruitment_service' and payment.recruitment_request:
+        if not payment.recruitment_request.is_paid:
+            payment.recruitment_request.is_paid = True
+            payment.recruitment_request.save(update_fields=['is_paid', 'updated_at'])
+    elif payment.payment_type == 'centre_subscription' and payment.centre:
+        duration_days = 90 if 'Quarterly' in (payment.description or '') else 365
+        sub = _get_or_create_centre_subscription(payment.centre)
+        base_start = sub.expiry_date if sub.is_active and sub.expiry_date and sub.expiry_date > now else now
+        if not sub.is_active or not sub.start_date:
+            sub.start_date = now
+        sub.plan_name = payment.description or sub.plan_name
+        sub.amount = payment.amount
+        sub.is_active = True
+        sub.expiry_date = base_start + timedelta(days=duration_days)
+        sub.save(update_fields=['plan_name', 'amount', 'is_active', 'start_date', 'expiry_date', 'updated_at'])
+    elif payment.payment_type == 'partner_subscription' and payment.partner:
+        sub, _ = PartnerSubscription.objects.get_or_create(partner=payment.partner)
+        sub.is_active = True
+        sub.start_date = now
+        sub.expiry_date = now + timedelta(days=3 * 365)
+        sub.save(update_fields=['is_active', 'start_date', 'expiry_date', 'updated_at'])
+
+    return True
+
+
+class PlatformCheckoutCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        import uuid as uuid_lib
+        from decimal import Decimal
+        from django.shortcuts import get_object_or_404
+        from .payments import get_razorpay_client
+
+        payment_type = (request.data.get('payment_type') or '').strip()
+        valid_types = {c[0] for c in PlatformPayment.PAYMENT_TYPE_CHOICES}
+        if payment_type not in valid_types:
+            return Response({'detail': 'Invalid payment_type.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        centre = getattr(request.user, 'centre_profile', None)
+        partner = getattr(request.user, 'partner_profile', None)
+        vacancy = None
+        recruitment_request = None
+        description = ''
+
+        if payment_type == 'featured_job':
+            if not centre:
+                return Response({'detail': 'Centre account required.'}, status=status.HTTP_403_FORBIDDEN)
+            vacancy_id = request.data.get('vacancy_id')
+            if not vacancy_id:
+                return Response({'detail': 'vacancy_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+            vacancy = get_object_or_404(Vacancy, pk=vacancy_id, centre=centre)
+            if vacancy.is_featured:
+                return Response({'detail': 'Vacancy is already featured.'}, status=status.HTTP_400_BAD_REQUEST)
+            base_amount = Decimal(FEATURED_JOB_BASE_AMOUNT)
+            description = f"Featured Job Boost: {vacancy.title}"
+        elif payment_type == 'recruitment_service':
+            if not centre:
+                return Response({'detail': 'Centre account required.'}, status=status.HTTP_403_FORBIDDEN)
+            req_id = request.data.get('recruitment_request_id')
+            if not req_id:
+                return Response({'detail': 'recruitment_request_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+            recruitment_request = get_object_or_404(RecruitmentRequest, pk=req_id, centre=centre)
+            if recruitment_request.is_paid:
+                return Response({'detail': 'Recruitment service is already paid.'}, status=status.HTTP_400_BAD_REQUEST)
+            base_amount = Decimal(RECRUITMENT_SERVICE_BASE_AMOUNT)
+            description = f"Recruitment Service: {recruitment_request.role}"
+        elif payment_type == 'centre_subscription':
+            if not centre:
+                return Response({'detail': 'Centre account required.'}, status=status.HTTP_403_FORBIDDEN)
+            plan_code = (request.data.get('plan_code') or 'annual').strip()
+            if plan_code not in CENTRE_SUBSCRIPTION_PLANS:
+                return Response({'detail': 'Invalid plan_code.'}, status=status.HTTP_400_BAD_REQUEST)
+            plan = CENTRE_SUBSCRIPTION_PLANS[plan_code]
+            base_amount = Decimal(plan['amount'])
+            description = plan['plan_name']
+        else:
+            if not partner:
+                return Response({'detail': 'Partner account required.'}, status=status.HTTP_403_FORBIDDEN)
+            base_amount = Decimal(PARTNER_SUBSCRIPTION_BASE_AMOUNT)
+            description = '3-Year Partner Plan'
+
+        gst_rate = Decimal('18.00')
+        gst_amount = (base_amount * Decimal('0.18')).quantize(Decimal('0.01'))
+        total_amount = base_amount + gst_amount
+        paise_amount = int(total_amount * 100)
+
+        key_id = getattr(settings, 'RAZORPAY_KEY_ID', '') or ''
+        key_secret = getattr(settings, 'RAZORPAY_KEY_SECRET', '') or ''
+        order_id = None
+
+        if key_id and key_secret:
+            try:
+                client = get_razorpay_client()
+                order = client.order.create({
+                    'amount': paise_amount,
+                    'currency': 'INR',
+                    'payment_capture': 1,
+                    'notes': {'payment_type': payment_type, 'user_id': str(request.user.id)},
+                })
+                order_id = order.get('id')
+            except Exception:
+                order_id = None
+
+        if not order_id:
+            order_id = f"order_local_{uuid_lib.uuid4().hex[:14]}"
+
+        payment = PlatformPayment.objects.create(
+            user=request.user,
+            centre=centre,
+            partner=partner,
+            vacancy=vacancy,
+            recruitment_request=recruitment_request,
+            payment_type=payment_type,
+            description=description,
+            order_id=order_id,
+            amount=base_amount,
+            gst_rate=gst_rate,
+            gst_amount=gst_amount,
+            total_amount=total_amount,
+            status='created',
+        )
+
+        return Response({
+            'id': str(payment.id),
+            'order_id': order_id,
+            'payment_type': payment_type,
+            'description': description,
+            'amount': str(base_amount),
+            'gst_amount': str(gst_amount),
+            'total_amount': str(total_amount),
+            'amount_paise': paise_amount,
+            'currency': 'INR',
+            'key_id': key_id,
+            'test_mode': order_id.startswith('order_local_'),
+        }, status=status.HTTP_201_CREATED)
+
+
+class PlatformPaymentVerifyView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from django.shortcuts import get_object_or_404
+        from .payments import get_razorpay_client
+
+        order_id = (request.data.get('razorpay_order_id') or '').strip()
+        payment_id = (request.data.get('razorpay_payment_id') or '').strip()
+        signature = (request.data.get('razorpay_signature') or '').strip()
+
+        if not order_id or not payment_id:
+            return Response(
+                {'detail': 'razorpay_order_id and razorpay_payment_id are required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payment = get_object_or_404(PlatformPayment, order_id=order_id, user=request.user)
+
+        if not order_id.startswith('order_local_'):
+            client = get_razorpay_client()
+            try:
+                client.utility.verify_payment_signature({
+                    'razorpay_order_id': order_id,
+                    'razorpay_payment_id': payment_id,
+                    'razorpay_signature': signature,
+                })
+            except Exception:
+                payment.status = 'failed'
+                payment.save(update_fields=['status', 'updated_at'])
+                return Response({'detail': 'Payment signature verification failed.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        _activate_platform_payment(payment, payment_id=payment_id, signature=signature)
+        return Response({
+            'success': True,
+            'payment': PlatformPaymentSerializer(payment).data,
+        }, status=status.HTTP_200_OK)
+
+
+class PlatformPaymentListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = PlatformPaymentSerializer
+
+    def get_queryset(self):
+        return PlatformPayment.objects.filter(user=self.request.user).select_related('vacancy', 'recruitment_request')
 
 
 

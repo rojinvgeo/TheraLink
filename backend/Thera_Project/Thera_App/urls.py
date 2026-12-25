@@ -101,6 +101,9 @@ from .views import (
     AdminStaffListView,
     AdminReportsView,
     AdminReportExportView,
+    PlatformCheckoutCreateView,
+    PlatformPaymentVerifyView,
+    PlatformPaymentListView,
 )
 
 router = DefaultRouter()
@@ -206,6 +209,10 @@ urlpatterns = [
     path('admin/staff/', AdminStaffListView.as_view(), name='admin-staff-list'),
     path('admin/reports/', AdminReportsView.as_view(), name='admin-reports'),
     path('admin/reports/export/', AdminReportExportView.as_view(), name='admin-reports-export'),
+    path('payments/checkout/', PlatformCheckoutCreateView.as_view(), name='platform-payment-checkout'),
+    path('payments/verify/', PlatformPaymentVerifyView.as_view(), name='platform-payment-verify'),
+    path('payments/history/', PlatformPaymentListView.as_view(), name='platform-payment-history'),
+    path('payments/webhook/', RazorpayWebhookView.as_view(), name='platform-payment-webhook'),
     path('', include(router.urls)),
 ]
 

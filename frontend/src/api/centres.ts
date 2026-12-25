@@ -622,6 +622,7 @@ export interface CentreRecruitmentRequestItem {
   notes: string;
   status: string;
   status_label: string;
+  is_paid: boolean;
   admin_notes: string;
   created_at: string;
   updated_at: string;
@@ -688,6 +689,77 @@ export async function createCentreRecruitmentRequest(input: {
 }): Promise<CentreRecruitmentRequestItem> {
   return apiRequest<CentreRecruitmentRequestItem>('/centre/recruitment-requests/', {
     method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export type PlatformPaymentType =
+  | 'centre_subscription'
+  | 'featured_job'
+  | 'recruitment_service'
+  | 'partner_subscription';
+
+export interface PlatformCheckoutOrder {
+  id: string;
+  order_id: string;
+  payment_type: PlatformPaymentType;
+  description: string;
+  amount: string;
+  gst_amount: string;
+  total_amount: string;
+  amount_paise: number;
+  currency: string;
+  key_id: string;
+  test_mode: boolean;
+}
+
+export interface PlatformPaymentRecord {
+  id: string;
+  payment_type: PlatformPaymentType;
+  payment_type_label: string;
+  description: string;
+  order_id: string;
+  payment_id: string | null;
+  amount: string;
+  gst_rate: string;
+  gst_amount: string;
+  total_amount: string;
+  status: string;
+  status_label: string;
+  vacancy: string | null;
+  vacancy_title: string;
+  recruitment_request: string | null;
+  recruitment_role: string;
+  paid_at: string | null;
+  created_at: string;
+}
+
+function getCentreAuthHeader(): Record<string, string> {
+  const token = window.localStorage.getItem('theralink_centre_token');
+  return token ? { Authorization: `Token ${token}` } : {};
+}
+
+export async function initiatePlatformCheckout(input: {
+  payment_type: PlatformPaymentType;
+  vacancy_id?: string;
+  recruitment_request_id?: string;
+  plan_code?: 'annual' | 'quarterly';
+}): Promise<PlatformCheckoutOrder> {
+  return apiRequest<PlatformCheckoutOrder>('/payments/checkout/', {
+    method: 'POST',
+    headers: getCentreAuthHeader(),
+    body: JSON.stringify(input),
+  });
+}
+
+export async function verifyPlatformPayment(input: {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature?: string;
+}): Promise<{ success: boolean; payment: PlatformPaymentRecord }> {
+  return apiRequest<{ success: boolean; payment: PlatformPaymentRecord }>('/payments/verify/', {
+    method: 'POST',
+    headers: getCentreAuthHeader(),
     body: JSON.stringify(input),
   });
 }
