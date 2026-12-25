@@ -85,6 +85,27 @@ e:\Thera-Link\
 - **Playwright E2E (headed)**: `npx playwright test tests/<spec>.spec.ts --headed --project=chromium`
 - **Live Vercel smoke suite**: `$env:PLAYWRIGHT_BASE_URL="https://thera-link-seven.vercel.app"; npx playwright test tests/live-vercel.spec.ts --headed --project=chromium`
 
+## BMAD Agents
+
+This project uses the BMAD Method. Use the matching agent for each type of work:
+
+| Work | Agent | Skill |
+| --- | --- | --- |
+| Research, ideas, product brief | Mary (Analyst) | `bmad-agent-analyst` |
+| Product planning, requirements | John (Product Manager) | `bmad-agent-pm` |
+| Stories and tickets | Sofia (Product Owner) | `bmad-agent-po` |
+| Screens and user experience | Sally (UX Designer) | `bmad-agent-ux-designer` |
+| Architecture, tech choices | Winston (Architect) | `bmad-agent-architect` |
+| Code, code review, tests | Amelia (Developer) | `bmad-agent-dev` |
+
+- Load the matching skill before starting work. Do not imitate an agent from memory.
+- Skill names differ between BMAD versions. If a name above is not installed, use the installed BMAD skill for the same role. If there is none, stop and tell the user.
+- Use one agent at a time and say which agent is active.
+- Read the existing planning files in `_bmad-output/` before creating new ones. Do not overwrite them without approval.
+- Do not write code for a new feature until the user has approved its requirements and architecture.
+- Small fixes can go straight to the Developer agent.
+- The Development, Testing, and Security and Safety rules below apply to every BMAD agent.
+
 ## Development
 
 - Follow Karpathy coding principles (`karpathy-guidelines` skill).
@@ -105,6 +126,7 @@ e:\Thera-Link\
 - Run full regression testing before production releases.
 - Fix failures and retest before marking tasks as complete.
 - Never report unverified tests as passed.
+- After committing and pushing to `developer`, use the BMAD QA skill (`bmad-qa-generate-e2e-tests`) to write a targeted live-website Playwright test case for the implemented feature in `frontend/tests/live-vercel.spec.ts`, run it headed against `https://thera-link-seven.vercel.app`, and report the test results in table format.
 
 ## Security and Safety
 
@@ -125,5 +147,5 @@ e:\Thera-Link\
 After completing each task, report:
 
 - What was changed.
-- Testing results.
+- Testing results (in table format).
 - Remaining issues, if any.

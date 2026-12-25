@@ -348,4 +348,149 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await expect(page.getByText('Read-Only Audit Trail', { exact: true })).toBeVisible();
     await expect(page.locator('code:has-text("blog_created")')).toBeVisible();
   });
+
+  test('Story 13.1: Centre Featured Job Boost and Recruitment Service checkout render and activate on live site', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('theralink_centre_token', 'live-smoke-centre-token');
+      window.localStorage.setItem('theralink_centre_email', 'director@hopechildcentre.in');
+    });
+
+    await page.route('**/api/v1/centre/check-auth/', async (route) => {
+      await route.fulfill({
+        json: {
+          success: true,
+          is_verified: true,
+          centre: {
+            id: 206,
+            centre_id: 206,
+            email: 'director@hopechildcentre.in',
+            centre_name: 'Hope Child Development Centre',
+            contact_person: 'Dr. Rohan Mehta',
+            phone_number: '+91 9820011223',
+            location: 'Bengaluru',
+            logo_url: null,
+            verification_status: 'verified',
+            is_verified: true,
+          },
+        },
+      });
+    });
+
+    await page.route('**/api/v1/centre/profile/', async (route) => {
+      await route.fulfill({
+        json: {
+          id: 206,
+          email: 'director@hopechildcentre.in',
+          centre_name: 'Hope Child Development Centre',
+          contact_person: 'Dr. Rohan Mehta',
+          phone_number: '+91 9820011223',
+          location: 'Bengaluru',
+          address: 'Indiranagar, Bengaluru',
+          website: '',
+          description: '',
+          specialties: 'Speech Therapy',
+          logo_url: null,
+          logo_name: null,
+          verification_status: 'verified',
+          verification_notes: '',
+          is_verified: true,
+          verified_at: '2026-12-14T10:00:00Z',
+          created_at: '2026-12-14T09:00:00Z',
+          updated_at: '2026-12-14T10:00:00Z',
+        },
+      });
+    });
+
+    await page.route('**/api/v1/centre/vacancies/', async (route) => {
+      await route.fulfill({
+        json: [
+          {
+            id: 'vac-live-131',
+            title: 'Pediatric Speech Therapist',
+            slug: 'pediatric-speech-therapist-live',
+            status: 'active',
+            approval_status: 'approved',
+            is_featured: false,
+            location: 'Bengaluru',
+            employment_type: 'full_time',
+            summary: 'Live smoke vacancy for Story 13.1',
+          },
+        ],
+      });
+    });
+
+    await page.route('**/api/v1/centre/therapists/', async (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/centre/recruitment/tracking/', async (route) =>
+      route.fulfill({ json: { totals: { submitted: 0, shortlisted: 0, interview_scheduled: 0, selected: 0, offer_issued: 0, offer_accepted: 0, offer_declined: 0, joined: 0, not_selected: 0, total_applicants: 0 }, vacancies: [] } })
+    );
+    await page.route('**/api/v1/centre/recruitment/history/', async (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/centre/billing/', async (route) =>
+      route.fulfill({
+        json: {
+          subscription: { id: 1, plan_name: 'Annual Centre Hiring Plan', amount: '4999.00', is_active: true, start_date: '2026-01-01T00:00:00Z', expiry_date: '2027-01-01T00:00:00Z', days_remaining: 365, is_expired: false, renewal_reminder: false },
+          available_plans: [],
+          payments: [],
+        },
+      })
+    );
+    await page.route('**/api/v1/centre/recruitment-requests/', async (route) => {
+      await route.fulfill({
+        json: [
+          {
+            id: 'req-live-131',
+            centre: 206,
+            centre_name: 'Hope Child Development Centre',
+            centre_email: 'director@hopechildcentre.in',
+            role: 'Senior ABA Therapist',
+            urgency: 'urgent',
+            urgency_label: 'Urgent',
+            headcount: 1,
+            notes: 'Live smoke request',
+            status: 'submitted',
+            status_label: 'Submitted',
+            is_paid: false,
+            admin_notes: '',
+            created_at: '2026-12-25T10:00:00Z',
+            updated_at: '2026-12-25T10:00:00Z',
+          },
+        ],
+      });
+    });
+
+    await page.route('**/api/v1/payments/checkout/', async (route) => {
+      const payload = route.request().postDataJSON() as { payment_type: string };
+      await route.fulfill({
+        status: 201,
+        json: {
+          id: 'plat-live-131',
+          order_id: `order_local_${payload.payment_type}`,
+          payment_type: payload.payment_type,
+          description: payload.payment_type,
+          amount: payload.payment_type === 'featured_job' ? '999' : '2999',
+          gst_amount: payload.payment_type === 'featured_job' ? '179.82' : '539.82',
+          total_amount: payload.payment_type === 'featured_job' ? '1178.82' : '3538.82',
+          amount_paise: payload.payment_type === 'featured_job' ? 117882 : 353882,
+          currency: 'INR',
+          key_id: '',
+          test_mode: true,
+        },
+      });
+    });
+
+    await page.route('**/api/v1/payments/verify/', async (route) => {
+      await route.fulfill({ json: { success: true, payment: { id: 'plat-live-131', status: 'captured' } } });
+    });
+
+    await page.goto(`${LIVE_URL}/centre/dashboard`, { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByRole('button', { name: /Boost Featured/ })).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: /Boost Featured/ }).click();
+    await expect(page.getByText('Featured boost activated for "Pediatric Speech Therapist".')).toBeVisible();
+    await expect(page.getByText('Featured', { exact: true })).toBeVisible();
+
+    await expect(page.getByRole('button', { name: /Pay Service Fee/ })).toBeVisible();
+    await page.getByRole('button', { name: /Pay Service Fee/ }).click();
+    await expect(page.getByText('Recruitment service payment completed for "Senior ABA Therapist".')).toBeVisible();
+    await expect(page.getByText('Service Paid')).toBeVisible();
+  });
 });
