@@ -1,5 +1,14 @@
 import { apiRequest } from './client';
 
+export interface AdminPermissions {
+  can_manage_cms: boolean;
+  can_manage_support: boolean;
+  can_manage_crm: boolean;
+  can_manage_vacancies: boolean;
+  can_verify_users: boolean;
+  can_view_logs: boolean;
+}
+
 export interface AdminMe {
   id: number;
   username: string;
@@ -7,6 +16,7 @@ export interface AdminMe {
   name: string;
   is_staff: boolean;
   is_superuser: boolean;
+  permissions?: AdminPermissions;
 }
 
 export interface InternalRecruiterItem {
@@ -17,6 +27,12 @@ export interface InternalRecruiterItem {
   phone_number: string;
   department: string;
   is_active: boolean;
+  can_manage_cms: boolean;
+  can_manage_support: boolean;
+  can_manage_crm: boolean;
+  can_manage_vacancies: boolean;
+  can_verify_users: boolean;
+  can_view_logs: boolean;
   invited_by_email: string;
   created_at: string;
   updated_at: string;
@@ -60,7 +76,9 @@ export async function createAdminRecruiter(
 
 export async function updateAdminRecruiter(
   id: string,
-  updates: Partial<{ name: string; phone_number: string; department: string; is_active: boolean }>
+  updates: Partial<
+    { name: string; phone_number: string; department: string; is_active: boolean } & AdminPermissions
+  >
 ): Promise<InternalRecruiterItem> {
   return apiRequest<InternalRecruiterItem>(`/admin/recruiters/${id}/`, {
     method: 'PATCH',
@@ -68,8 +86,17 @@ export async function updateAdminRecruiter(
   });
 }
 
-export async function getAdminActivityLogs(): Promise<AdminActivityLogItem[]> {
-  return apiRequest<AdminActivityLogItem[]>('/admin/activity-logs/', { method: 'GET' });
+export async function getAdminActivityLogs(filters?: {
+  target_type?: string;
+  action?: string;
+  q?: string;
+}): Promise<AdminActivityLogItem[]> {
+  const params = new URLSearchParams();
+  if (filters?.target_type) params.set('target_type', filters.target_type);
+  if (filters?.action) params.set('action', filters.action);
+  if (filters?.q) params.set('q', filters.q);
+  const qs = params.toString();
+  return apiRequest<AdminActivityLogItem[]>(`/admin/activity-logs/${qs ? `?${qs}` : ''}`, { method: 'GET' });
 }
 
 export type CandidateStatus = 'available' | 'placed' | 'unavailable';
@@ -335,4 +362,241 @@ export async function updateAdminReminder(
     method: 'PATCH',
     body: JSON.stringify(updates),
   });
+}
+
+// Story 12.5: CMS, Support, Permissions & Staff
+
+export interface AdminBlogArticle {
+  id: string;
+  title: string;
+  slug: string;
+  category: string;
+  summary: string;
+  content: string;
+  is_published: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminFAQ {
+  id: string;
+  category: 'therapists' | 'centres' | 'partners';
+  question: string;
+  answer: string;
+  display_order: number;
+  is_published: boolean;
+  created_at: string;
+}
+
+export interface AdminTestimonial {
+  id: string;
+  name: string;
+  role: string;
+  quote: string;
+  is_approved: boolean;
+  display_order: number;
+  created_at: string;
+}
+
+export interface AdminAnnouncement {
+  id: string;
+  title: string;
+  message: string;
+  badge: string;
+  link_url: string;
+  is_published: boolean;
+  display_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getAdminBlogs(): Promise<AdminBlogArticle[]> {
+  return apiRequest<AdminBlogArticle[]>('/admin/cms/blogs/', { method: 'GET' });
+}
+
+export async function createAdminBlog(
+  input: Omit<AdminBlogArticle, 'id' | 'slug' | 'published_at' | 'created_at' | 'updated_at'> & { slug?: string }
+): Promise<AdminBlogArticle> {
+  return apiRequest<AdminBlogArticle>('/admin/cms/blogs/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminBlog(
+  id: string,
+  updates: Partial<Omit<AdminBlogArticle, 'id' | 'created_at' | 'updated_at'>>
+): Promise<AdminBlogArticle> {
+  return apiRequest<AdminBlogArticle>(`/admin/cms/blogs/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}
+
+export async function deleteAdminBlog(id: string): Promise<void> {
+  return apiRequest<void>(`/admin/cms/blogs/${id}/`, { method: 'DELETE' });
+}
+
+export async function getAdminFAQs(): Promise<AdminFAQ[]> {
+  return apiRequest<AdminFAQ[]>('/admin/cms/faqs/', { method: 'GET' });
+}
+
+export async function createAdminFAQ(
+  input: Omit<AdminFAQ, 'id' | 'created_at'>
+): Promise<AdminFAQ> {
+  return apiRequest<AdminFAQ>('/admin/cms/faqs/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminFAQ(
+  id: string,
+  updates: Partial<Omit<AdminFAQ, 'id' | 'created_at'>>
+): Promise<AdminFAQ> {
+  return apiRequest<AdminFAQ>(`/admin/cms/faqs/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}
+
+export async function deleteAdminFAQ(id: string): Promise<void> {
+  return apiRequest<void>(`/admin/cms/faqs/${id}/`, { method: 'DELETE' });
+}
+
+export async function getAdminTestimonials(): Promise<AdminTestimonial[]> {
+  return apiRequest<AdminTestimonial[]>('/admin/cms/testimonials/', { method: 'GET' });
+}
+
+export async function createAdminTestimonial(
+  input: Omit<AdminTestimonial, 'id' | 'created_at'>
+): Promise<AdminTestimonial> {
+  return apiRequest<AdminTestimonial>('/admin/cms/testimonials/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminTestimonial(
+  id: string,
+  updates: Partial<Omit<AdminTestimonial, 'id' | 'created_at'>>
+): Promise<AdminTestimonial> {
+  return apiRequest<AdminTestimonial>(`/admin/cms/testimonials/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}
+
+export async function deleteAdminTestimonial(id: string): Promise<void> {
+  return apiRequest<void>(`/admin/cms/testimonials/${id}/`, { method: 'DELETE' });
+}
+
+export async function getAdminAnnouncements(): Promise<AdminAnnouncement[]> {
+  return apiRequest<AdminAnnouncement[]>('/admin/cms/announcements/', { method: 'GET' });
+}
+
+export async function createAdminAnnouncement(
+  input: Omit<AdminAnnouncement, 'id' | 'created_at' | 'updated_at'>
+): Promise<AdminAnnouncement> {
+  return apiRequest<AdminAnnouncement>('/admin/cms/announcements/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminAnnouncement(
+  id: string,
+  updates: Partial<Omit<AdminAnnouncement, 'id' | 'created_at' | 'updated_at'>>
+): Promise<AdminAnnouncement> {
+  return apiRequest<AdminAnnouncement>(`/admin/cms/announcements/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}
+
+export async function deleteAdminAnnouncement(id: string): Promise<void> {
+  return apiRequest<void>(`/admin/cms/announcements/${id}/`, { method: 'DELETE' });
+}
+
+export type SupportTicketStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface AdminSupportTicket {
+  id: string;
+  user: number | null;
+  requester_name: string;
+  requester_email: string;
+  requester_role: string;
+  subject: string;
+  category: string;
+  category_label: string;
+  message: string;
+  status: SupportTicketStatus;
+  status_label: string;
+  assigned_to: number | null;
+  assigned_to_email: string;
+  assigned_to_name: string;
+  admin_reply: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminPartnerSupportTicket {
+  id: string;
+  partner: number;
+  partner_company: string;
+  partner_email: string;
+  subject: string;
+  category: string;
+  category_label: string;
+  message: string;
+  status: SupportTicketStatus;
+  status_label: string;
+  assigned_to: number | null;
+  assigned_to_email: string;
+  assigned_to_name: string;
+  admin_reply: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminStaffMember {
+  id: number;
+  email: string;
+  name: string;
+  is_superuser: boolean;
+}
+
+export async function getAdminSupportTickets(statusFilter = ''): Promise<AdminSupportTicket[]> {
+  const qs = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+  return apiRequest<AdminSupportTicket[]>(`/admin/support-tickets/${qs}`, { method: 'GET' });
+}
+
+export async function updateAdminSupportTicket(
+  id: string,
+  updates: Partial<{ status: SupportTicketStatus; assigned_to: number | null; admin_reply: string }>
+): Promise<AdminSupportTicket> {
+  return apiRequest<AdminSupportTicket>(`/admin/support-tickets/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}
+
+export async function getAdminPartnerSupportTickets(statusFilter = ''): Promise<AdminPartnerSupportTicket[]> {
+  const qs = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+  return apiRequest<AdminPartnerSupportTicket[]>(`/admin/partner-support-tickets/${qs}`, { method: 'GET' });
+}
+
+export async function updateAdminPartnerSupportTicket(
+  id: string,
+  updates: Partial<{ status: SupportTicketStatus; assigned_to: number | null; admin_reply: string }>
+): Promise<AdminPartnerSupportTicket> {
+  return apiRequest<AdminPartnerSupportTicket>(`/admin/partner-support-tickets/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+}
+
+export async function getAdminStaff(): Promise<AdminStaffMember[]> {
+  return apiRequest<AdminStaffMember[]>('/admin/staff/', { method: 'GET' });
 }

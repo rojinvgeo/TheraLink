@@ -110,5 +110,28 @@ test.describe('Admin Dashboard Partners Tab Flow', () => {
       await page.click('button:has-text("Invite Recruiter")');
       await expect(page.locator(`text=${uniqueEmail}`)).toBeVisible({ timeout: 10000 });
     }
+
+    // 11. Story 12.5: Website CMS, Support Queue, Permissions, Activity Logs
+    await page.click('button:has-text("Website CMS")');
+    await expect(page.locator('h2:has-text("Website Content Management")')).toBeVisible();
+    const blogTitle = `Playwright Blog ${Date.now()}`;
+    await page.fill('input[placeholder="Blog title"]', blogTitle);
+    await page.fill('input[placeholder="Short summary"]', 'Summary from Playwright');
+    await page.fill('textarea[placeholder="Full article content"]', 'Content from Playwright');
+    await page.click('button:has-text("Publish Article")');
+    await expect(page.getByText(blogTitle, { exact: true })).toBeVisible({ timeout: 10000 });
+
+    await page.click('button:has-text("Support Queue")');
+    await expect(page.locator('h2:has-text("Customer Support Management")')).toBeVisible();
+
+    const permissionsTab = page.locator('button:has-text("Permissions")');
+    if (await permissionsTab.isVisible()) {
+      await permissionsTab.click();
+      await expect(page.locator('h2:has-text("Role & Staff Permissions")')).toBeVisible();
+    }
+
+    await page.click('button:has-text("Activity Logs")');
+    await expect(page.locator('h2:has-text("Admin Activity Logs")')).toBeVisible();
+    await expect(page.getByText('Read-Only Audit Trail', { exact: true })).toBeVisible();
   });
 });

@@ -932,6 +932,13 @@ class PartnerSupportTicket(models.Model):
     category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='other')
     message = models.TextField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
+    assigned_to = models.ForeignKey(
+        'auth.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_partner_tickets',
+    )
     admin_reply = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -955,6 +962,12 @@ class InternalRecruiterProfile(models.Model):
         blank=True,
         related_name='invited_recruiters',
     )
+    can_manage_cms = models.BooleanField(default=False)
+    can_manage_support = models.BooleanField(default=True)
+    can_manage_crm = models.BooleanField(default=True)
+    can_manage_vacancies = models.BooleanField(default=True)
+    can_verify_users = models.BooleanField(default=False)
+    can_view_logs = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1051,6 +1064,77 @@ class FollowUpReminder(models.Model):
 
     def __str__(self):
         return f"Reminder ({self.target_type}:{self.target_id}) @ {self.due_at}"
+
+
+class Announcement(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=255)
+    message = models.TextField()
+    badge = models.CharField(max_length=50, blank=True, default='Update')
+    link_url = models.CharField(max_length=255, blank=True, default='')
+    is_published = models.BooleanField(default=True)
+    display_order = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['display_order', '-created_at']
+
+    def __str__(self):
+        return self.title
+
+
+class SupportTicket(models.Model):
+    CATEGORY_CHOICES = [
+        ('general', 'General'),
+        ('technical', 'Technical'),
+        ('grievance', 'Grievance'),
+        ('billing', 'Billing'),
+        ('other', 'Other'),
+    ]
+    STATUS_CHOICES = [
+        ('open', 'Open'),
+        ('in_progress', 'In Progress'),
+        ('resolved', 'Resolved'),
+    ]
+    ROLE_CHOICES = [
+        ('therapist', 'Therapist'),
+        ('centre', 'Centre'),
+        ('partner', 'Partner'),
+        ('public', 'Public'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        'auth.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='support_tickets',
+    )
+    requester_name = models.CharField(max_length=150)
+    requester_email = models.EmailField()
+    requester_role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='public')
+    subject = models.CharField(max_length=255)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='general')
+    message = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
+    assigned_to = models.ForeignKey(
+        'auth.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_support_tickets',
+    )
+    admin_reply = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"[{self.status}] {self.subject} ({self.requester_email})"
 
 
 

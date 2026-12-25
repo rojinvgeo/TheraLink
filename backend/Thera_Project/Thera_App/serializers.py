@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket
 
 class VacancySerializer(serializers.ModelSerializer):
     centre_name = serializers.SerializerMethodField()
@@ -250,7 +250,7 @@ class PartnerProfileUpdateSerializer(serializers.ModelSerializer):
 class TestimonialSerializer(serializers.ModelSerializer):
     class Meta:
         model = Testimonial
-        fields = ['id', 'name', 'role', 'quote', 'display_order', 'created_at']
+        fields = ['id', 'name', 'role', 'quote', 'is_approved', 'display_order', 'created_at']
 
 
 class PartnerCentreSerializer(serializers.ModelSerializer):
@@ -262,13 +262,15 @@ class PartnerCentreSerializer(serializers.ModelSerializer):
 class FAQSerializer(serializers.ModelSerializer):
     class Meta:
         model = FAQ
-        fields = ['id', 'category', 'question', 'answer', 'display_order']
+        fields = ['id', 'category', 'question', 'answer', 'display_order', 'is_published']
 
 
 class BlogArticleSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
     class Meta:
         model = BlogArticle
-        fields = ['id', 'title', 'slug', 'category', 'summary', 'content', 'published_at', 'created_at']
+        fields = ['id', 'title', 'slug', 'category', 'summary', 'content', 'is_published', 'published_at', 'created_at']
 
 
 class TherapistRegisterSerializer(serializers.Serializer):
@@ -1511,6 +1513,8 @@ class InternalRecruiterSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'user_id', 'name', 'full_name', 'email',
             'phone_number', 'department', 'is_active', 'password',
+            'can_manage_cms', 'can_manage_support', 'can_manage_crm',
+            'can_manage_vacancies', 'can_verify_users', 'can_view_logs',
             'invited_by_email', 'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'user_id', 'full_name', 'invited_by_email', 'created_at', 'updated_at']
@@ -1677,6 +1681,102 @@ class FollowUpReminderSerializer(serializers.ModelSerializer):
     def get_is_overdue(self, obj):
         from django.utils import timezone
         return bool(not obj.is_completed and obj.due_at and obj.due_at < timezone.now())
+
+
+class AnnouncementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Announcement
+        fields = [
+            'id', 'title', 'message', 'badge', 'link_url',
+            'is_published', 'display_order', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class SupportTicketSerializer(serializers.ModelSerializer):
+    category_label = serializers.SerializerMethodField()
+    status_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SupportTicket
+        fields = [
+            'id', 'requester_name', 'requester_email', 'requester_role',
+            'subject', 'category', 'category_label', 'message',
+            'status', 'status_label', 'admin_reply', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'status', 'status_label', 'admin_reply', 'created_at', 'updated_at']
+
+    def get_category_label(self, obj):
+        return obj.get_category_display()
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+
+class AdminSupportTicketSerializer(serializers.ModelSerializer):
+    category_label = serializers.SerializerMethodField()
+    status_label = serializers.SerializerMethodField()
+    assigned_to_email = serializers.EmailField(source='assigned_to.email', read_only=True, default='')
+    assigned_to_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SupportTicket
+        fields = [
+            'id', 'user', 'requester_name', 'requester_email', 'requester_role',
+            'subject', 'category', 'category_label', 'message',
+            'status', 'status_label', 'assigned_to', 'assigned_to_email',
+            'assigned_to_name', 'admin_reply', 'created_at', 'updated_at',
+        ]
+        read_only_fields = [
+            'id', 'user', 'requester_name', 'requester_email', 'requester_role',
+            'subject', 'category', 'category_label', 'message',
+            'assigned_to_email', 'assigned_to_name', 'created_at', 'updated_at',
+        ]
+
+    def get_category_label(self, obj):
+        return obj.get_category_display()
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+    def get_assigned_to_name(self, obj):
+        if not obj.assigned_to:
+            return ''
+        return f"{obj.assigned_to.first_name} {obj.assigned_to.last_name}".strip() or obj.assigned_to.email
+
+
+class AdminPartnerSupportTicketSerializer(serializers.ModelSerializer):
+    partner_company = serializers.CharField(source='partner.company_name', read_only=True)
+    partner_email = serializers.EmailField(source='partner.user.email', read_only=True)
+    category_label = serializers.SerializerMethodField()
+    status_label = serializers.SerializerMethodField()
+    assigned_to_email = serializers.EmailField(source='assigned_to.email', read_only=True, default='')
+    assigned_to_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PartnerSupportTicket
+        fields = [
+            'id', 'partner', 'partner_company', 'partner_email',
+            'subject', 'category', 'category_label', 'message',
+            'status', 'status_label', 'assigned_to', 'assigned_to_email',
+            'assigned_to_name', 'admin_reply', 'created_at', 'updated_at',
+        ]
+        read_only_fields = [
+            'id', 'partner', 'partner_company', 'partner_email',
+            'subject', 'category', 'category_label', 'message',
+            'assigned_to_email', 'assigned_to_name', 'created_at', 'updated_at',
+        ]
+
+    def get_category_label(self, obj):
+        return obj.get_category_display()
+
+    def get_status_label(self, obj):
+        return obj.get_status_display()
+
+    def get_assigned_to_name(self, obj):
+        if not obj.assigned_to:
+            return ''
+        return f"{obj.assigned_to.first_name} {obj.assigned_to.last_name}".strip() or obj.assigned_to.email
 
 
 

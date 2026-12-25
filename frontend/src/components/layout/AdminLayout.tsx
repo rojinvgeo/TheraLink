@@ -16,7 +16,11 @@ import {
   UserPlus,
   Database,
   ClipboardList,
-  Kanban
+  Kanban,
+  FileText,
+  LifeBuoy,
+  KeyRound,
+  ScrollText
 } from 'lucide-react';
 
 export type AdminTab =
@@ -28,6 +32,10 @@ export type AdminTab =
   | 'candidates'
   | 'requests'
   | 'crm'
+  | 'cms'
+  | 'support'
+  | 'permissions'
+  | 'logs'
   | 'recruiters';
 
 export interface AdminLayoutProps {
@@ -104,8 +112,28 @@ export function AdminLayout({ children, activeTab, setActiveTab, isSuperUser = f
       label: 'Recruitment CRM',
       icon: <Kanban size={20} />,
     },
+    {
+      id: 'cms' as const,
+      label: 'Website CMS',
+      icon: <FileText size={20} />,
+    },
+    {
+      id: 'support' as const,
+      label: 'Support Queue',
+      icon: <LifeBuoy size={20} />,
+    },
+    {
+      id: 'logs' as const,
+      label: 'Activity Logs',
+      icon: <ScrollText size={20} />,
+    },
     ...(isSuperUser
       ? [
+          {
+            id: 'permissions' as const,
+            label: 'Permissions',
+            icon: <KeyRound size={20} />,
+          },
           {
             id: 'recruiters' as const,
             label: 'Internal Recruiters',
@@ -194,6 +222,8 @@ export function AdminLayout({ children, activeTab, setActiveTab, isSuperUser = f
       {/* Sidebar Nav links */}
       <nav style={{
         flex: 1,
+        minHeight: 0,
+        overflowY: 'auto',
         padding: 'var(--space-6) var(--space-4)',
         display: 'flex',
         flexDirection: 'column',

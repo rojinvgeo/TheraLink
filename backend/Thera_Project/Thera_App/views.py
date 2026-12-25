@@ -3,7 +3,7 @@ import json
 from rest_framework import generics, status, viewsets
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
-from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.utils import timezone
 from django.db import IntegrityError
@@ -16,8 +16,11 @@ from rest_framework.views import APIView
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
-from .permissions import IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre, IsSuperUser
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder
+from .permissions import (
+    IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre, IsSuperUser,
+    get_admin_permissions, CanManageCMS, CanManageSupport, CanViewActivityLogs,
+)
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer, PartnerAdminVerifySerializer,
@@ -50,6 +53,10 @@ from .serializers import (
     AdminCRMApplicationSerializer,
     CommunicationLogSerializer,
     FollowUpReminderSerializer,
+    AnnouncementSerializer,
+    SupportTicketSerializer,
+    AdminSupportTicketSerializer,
+    AdminPartnerSupportTicketSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -2528,6 +2535,7 @@ class AdminMeView(APIView):
             'name': user.get_full_name() or user.username,
             'is_staff': user.is_staff,
             'is_superuser': user.is_superuser,
+            'permissions': get_admin_permissions(user),
         })
 
 
@@ -2588,9 +2596,26 @@ class AdminRecruiterDetailView(generics.RetrieveUpdateAPIView):
 
 
 class AdminActivityLogListView(generics.ListAPIView):
-    queryset = AdminActivityLog.objects.select_related('actor').order_by('-created_at')[:100]
     serializer_class = AdminActivityLogSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [CanViewActivityLogs]
+
+    def get_queryset(self):
+        qs = AdminActivityLog.objects.select_related('actor').order_by('-created_at')
+        target_type = (self.request.query_params.get('target_type') or '').strip()
+        action = (self.request.query_params.get('action') or '').strip()
+        q = (self.request.query_params.get('q') or '').strip()
+        if target_type:
+            qs = qs.filter(target_type=target_type)
+        if action:
+            qs = qs.filter(action__icontains=action)
+        if q:
+            qs = qs.filter(
+                Q(action__icontains=q)
+                | Q(target_label__icontains=q)
+                | Q(details__icontains=q)
+                | Q(actor__email__icontains=q)
+            )
+        return qs[:200]
 
 
 class AdminVacancyReviewView(APIView):
@@ -2901,6 +2926,180 @@ class AdminFollowUpReminderViewSet(viewsets.ModelViewSet):
         elif was_completed and not reminder.is_completed:
             reminder.completed_at = None
             reminder.save(update_fields=['completed_at'])
+
+
+# Story 12.5: Public Announcements & Support Submission + Admin CMS, Support, Permissions, Logs
+
+class AnnouncementListView(generics.ListAPIView):
+    queryset = Announcement.objects.filter(is_published=True)
+    serializer_class = AnnouncementSerializer
+    permission_classes = [AllowAny]
+
+
+class SupportTicketCreateView(generics.CreateAPIView):
+    queryset = SupportTicket.objects.all()
+    serializer_class = SupportTicketSerializer
+    permission_classes = [AllowAny]
+
+    def perform_create(self, serializer):
+        user = self.request.user if self.request.user and self.request.user.is_authenticated else None
+        serializer.save(user=user)
+
+
+class _LoggedCMSViewSet(viewsets.ModelViewSet):
+    permission_classes = [CanManageCMS]
+    cms_target_type = 'cms'
+
+    def _label(self, instance):
+        return getattr(instance, 'title', None) or getattr(instance, 'question', None) or getattr(instance, 'name', None) or str(instance.pk)
+
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        log_admin_action(
+            self.request.user,
+            f'{self.cms_target_type}_created',
+            self.cms_target_type,
+            instance.pk,
+            self._label(instance),
+        )
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        log_admin_action(
+            self.request.user,
+            f'{self.cms_target_type}_updated',
+            self.cms_target_type,
+            instance.pk,
+            self._label(instance),
+        )
+
+    def perform_destroy(self, instance):
+        target_id = instance.pk
+        label = self._label(instance)
+        instance.delete()
+        log_admin_action(
+            self.request.user,
+            f'{self.cms_target_type}_deleted',
+            self.cms_target_type,
+            target_id,
+            label,
+        )
+
+
+class AdminBlogArticleViewSet(_LoggedCMSViewSet):
+    queryset = BlogArticle.objects.all().order_by('-created_at')
+    serializer_class = BlogArticleSerializer
+    cms_target_type = 'blog'
+
+    def perform_create(self, serializer):
+        from django.utils.text import slugify
+        extra = {}
+        if not serializer.validated_data.get('slug'):
+            base_slug = slugify(serializer.validated_data.get('title', 'post')) or 'post'
+            slug = base_slug
+            idx = 1
+            while BlogArticle.objects.filter(slug=slug).exists():
+                idx += 1
+                slug = f"{base_slug}-{idx}"
+            extra['slug'] = slug
+        if serializer.validated_data.get('is_published') and not serializer.validated_data.get('published_at'):
+            extra['published_at'] = timezone.now()
+        instance = serializer.save(**extra)
+        log_admin_action(self.request.user, 'blog_created', 'blog', instance.pk, instance.title)
+
+    def perform_update(self, serializer):
+        extra = {}
+        if serializer.validated_data.get('is_published') and not serializer.instance.published_at and not serializer.validated_data.get('published_at'):
+            extra['published_at'] = timezone.now()
+        instance = serializer.save(**extra)
+        log_admin_action(self.request.user, 'blog_updated', 'blog', instance.pk, instance.title)
+
+
+class AdminFAQViewSet(_LoggedCMSViewSet):
+    queryset = FAQ.objects.all().order_by('category', 'display_order', 'created_at')
+    serializer_class = FAQSerializer
+    cms_target_type = 'faq'
+
+
+class AdminTestimonialViewSet(_LoggedCMSViewSet):
+    queryset = Testimonial.objects.all().order_by('display_order', '-created_at')
+    serializer_class = TestimonialSerializer
+    cms_target_type = 'testimonial'
+
+
+class AdminAnnouncementViewSet(_LoggedCMSViewSet):
+    queryset = Announcement.objects.all().order_by('display_order', '-created_at')
+    serializer_class = AnnouncementSerializer
+    cms_target_type = 'announcement'
+
+
+class AdminSupportTicketViewSet(viewsets.ModelViewSet):
+    queryset = SupportTicket.objects.select_related('user', 'assigned_to').order_by('-created_at')
+    serializer_class = AdminSupportTicketSerializer
+    permission_classes = [CanManageSupport]
+    http_method_names = ['get', 'patch', 'put', 'head', 'options']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        status_filter = (self.request.query_params.get('status') or '').strip()
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        return qs
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        assigned_label = instance.assigned_to.email if instance.assigned_to else 'Unassigned'
+        log_admin_action(
+            self.request.user,
+            'support_ticket_updated',
+            'support_ticket',
+            instance.pk,
+            instance.subject,
+            f"Status: {instance.status}; Assigned: {assigned_label}",
+        )
+
+
+class AdminPartnerSupportTicketViewSet(viewsets.ModelViewSet):
+    queryset = PartnerSupportTicket.objects.select_related('partner__user', 'assigned_to').order_by('-created_at')
+    serializer_class = AdminPartnerSupportTicketSerializer
+    permission_classes = [CanManageSupport]
+    http_method_names = ['get', 'patch', 'put', 'head', 'options']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        status_filter = (self.request.query_params.get('status') or '').strip()
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        return qs
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        assigned_label = instance.assigned_to.email if instance.assigned_to else 'Unassigned'
+        log_admin_action(
+            self.request.user,
+            'partner_support_updated',
+            'partner_support_ticket',
+            instance.pk,
+            instance.subject,
+            f"Status: {instance.status}; Assigned: {assigned_label}",
+        )
+
+
+class AdminStaffListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        from django.contrib.auth.models import User
+        staff = User.objects.filter(is_staff=True, is_active=True).order_by('email')
+        return Response([
+            {
+                'id': u.id,
+                'email': u.email or u.username,
+                'name': f"{u.first_name} {u.last_name}".strip() or u.email or u.username,
+                'is_superuser': u.is_superuser,
+            }
+            for u in staff
+        ])
 
 
 

@@ -90,6 +90,15 @@ from .views import (
     PartnerLeaderboardView,
     PartnerCertificateDownloadView,
     PartnerSupportTicketListCreateView,
+    AnnouncementListView,
+    SupportTicketCreateView,
+    AdminBlogArticleViewSet,
+    AdminFAQViewSet,
+    AdminTestimonialViewSet,
+    AdminAnnouncementViewSet,
+    AdminSupportTicketViewSet,
+    AdminPartnerSupportTicketViewSet,
+    AdminStaffListView,
 )
 
 router = DefaultRouter()
@@ -99,6 +108,12 @@ router.register('admin/candidates', AdminCandidateViewSet, basename='admin-candi
 router.register('admin/candidate-requests', AdminCandidateRequestViewSet, basename='admin-candidate-request')
 router.register('admin/crm/communications', AdminCommunicationLogViewSet, basename='admin-crm-communication')
 router.register('admin/crm/reminders', AdminFollowUpReminderViewSet, basename='admin-crm-reminder')
+router.register('admin/cms/blogs', AdminBlogArticleViewSet, basename='admin-cms-blog')
+router.register('admin/cms/faqs', AdminFAQViewSet, basename='admin-cms-faq')
+router.register('admin/cms/testimonials', AdminTestimonialViewSet, basename='admin-cms-testimonial')
+router.register('admin/cms/announcements', AdminAnnouncementViewSet, basename='admin-cms-announcement')
+router.register('admin/support-tickets', AdminSupportTicketViewSet, basename='admin-support-ticket')
+router.register('admin/partner-support-tickets', AdminPartnerSupportTicketViewSet, basename='admin-partner-support-ticket')
 router.register('centre/vacancies', CentreVacancyViewSet, basename='centre-vacancy')
 
 urlpatterns = [
@@ -184,6 +199,9 @@ urlpatterns = [
     path('admin/vacancies/<uuid:pk>/review/', AdminVacancyReviewView.as_view(), name='admin-vacancy-review'),
     path('admin/crm/pipeline/', AdminCRMPipelineView.as_view(), name='admin-crm-pipeline'),
     path('admin/crm/applications/<uuid:pk>/', AdminCRMApplicationUpdateView.as_view(), name='admin-crm-application-update'),
+    path('announcements/', AnnouncementListView.as_view(), name='announcement-list'),
+    path('support/', SupportTicketCreateView.as_view(), name='support-ticket-create'),
+    path('admin/staff/', AdminStaffListView.as_view(), name='admin-staff-list'),
     path('', include(router.urls)),
 ]
 

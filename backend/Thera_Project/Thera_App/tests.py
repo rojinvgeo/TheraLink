@@ -3319,6 +3319,142 @@ class AdminStory124Tests(APITestCase):
         self.assertTrue(any(r['id'] == overdue_id for r in comp_list.data))
 
 
+class Story125AdminCMSSupportPermissionsLogsTests(APITestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='superadmin125@theralink.in',
+            email='superadmin125@theralink.in',
+            password='Password123!',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.recruiter_user = User.objects.create_user(
+            username='recruiter125@theralink.in',
+            email='recruiter125@theralink.in',
+            password='Password123!',
+            first_name='Riya',
+            last_name='Menon',
+            is_staff=True,
+            is_superuser=False,
+        )
+        from .models import InternalRecruiterProfile
+        self.recruiter_profile = InternalRecruiterProfile.objects.create(
+            user=self.recruiter_user,
+            department='Recruitment Operations',
+            invited_by=self.superuser,
+            can_manage_cms=False,
+            can_manage_support=True,
+            can_view_logs=False,
+        )
+
+    def test_cms_crud_and_public_visibility(self):
+        self.client.force_authenticate(user=self.superuser)
+
+        # Create published blog article -> visible immediately on public /blog/
+        blog_resp = self.client.post(
+            '/api/v1/admin/cms/blogs/',
+            {
+                'title': 'Speech Therapy Trends 2026',
+                'slug': '',
+                'category': 'Clinical',
+                'summary': 'Key trends for pediatric SLPs.',
+                'content': 'Detailed article body.',
+                'is_published': True,
+            },
+            format='json',
+        )
+        self.assertEqual(blog_resp.status_code, status.HTTP_201_CREATED)
+
+        # Create published announcement -> visible on public /announcements/
+        ann_resp = self.client.post(
+            '/api/v1/admin/cms/announcements/',
+            {
+                'title': 'New Kochi Hiring Drive',
+                'message': 'Apply before Friday.',
+                'badge': 'Hiring',
+                'is_published': True,
+            },
+            format='json',
+        )
+        self.assertEqual(ann_resp.status_code, status.HTTP_201_CREATED)
+
+        self.client.force_authenticate(user=None)
+        public_blogs = self.client.get('/api/v1/blog/')
+        self.assertEqual(public_blogs.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(b['title'] == 'Speech Therapy Trends 2026' for b in public_blogs.data))
+
+        public_anns = self.client.get('/api/v1/announcements/')
+        self.assertEqual(public_anns.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(a['title'] == 'New Kochi Hiring Drive' for a in public_anns.data))
+
+    def test_support_ticket_submission_assign_reply_resolve(self):
+        submit_resp = self.client.post(
+            '/api/v1/support/',
+            {
+                'requester_name': 'Asha Kurian',
+                'requester_email': 'asha@example.com',
+                'requester_role': 'therapist',
+                'subject': 'Certificate upload issue',
+                'category': 'technical',
+                'message': 'Cannot upload PDF certificate.',
+            },
+            format='json',
+        )
+        self.assertEqual(submit_resp.status_code, status.HTTP_201_CREATED)
+        ticket_id = submit_resp.data['id']
+
+        self.client.force_authenticate(user=self.recruiter_user)
+        patch_resp = self.client.patch(
+            f'/api/v1/admin/support-tickets/{ticket_id}/',
+            {
+                'assigned_to': self.recruiter_user.id,
+                'status': 'resolved',
+                'admin_reply': 'Fixed upload size limit, please retry.',
+            },
+            format='json',
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_resp.data['status'], 'resolved')
+        self.assertEqual(patch_resp.data['assigned_to'], self.recruiter_user.id)
+
+    def test_permissions_enforced_and_activity_logs_readonly(self):
+        # Recruiter without can_manage_cms or can_view_logs gets 403
+        self.client.force_authenticate(user=self.recruiter_user)
+        self.assertEqual(self.client.get('/api/v1/admin/cms/faqs/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get('/api/v1/admin/activity-logs/').status_code, status.HTTP_403_FORBIDDEN)
+
+        # Superuser grants can_manage_cms and can_view_logs
+        self.client.force_authenticate(user=self.superuser)
+        grant_resp = self.client.patch(
+            f'/api/v1/admin/recruiters/{self.recruiter_profile.id}/',
+            {'can_manage_cms': True, 'can_view_logs': True},
+            format='json',
+        )
+        self.assertEqual(grant_resp.status_code, status.HTTP_200_OK)
+
+        # Recruiter now succeeds
+        self.client.force_authenticate(user=self.recruiter_user)
+        self.assertEqual(self.client.get('/api/v1/admin/cms/faqs/').status_code, status.HTTP_200_OK)
+        logs_resp = self.client.get('/api/v1/admin/activity-logs/')
+        self.assertEqual(logs_resp.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(logs_resp.data), 1)
+        log_id = logs_resp.data[0]['id']
+
+        # Activity logs are read-only via API
+        self.assertEqual(
+            self.client.post('/api/v1/admin/activity-logs/', {'action': 'tamper'}, format='json').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            self.client.delete('/api/v1/admin/activity-logs/').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            self.client.patch(f'/api/v1/admin/activity-logs/{log_id}/', {'action': 'tamper'}, format='json').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+
 
 
 

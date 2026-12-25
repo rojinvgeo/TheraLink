@@ -5,6 +5,10 @@ import { AdminLayout } from '../components/layout';
 import { InquiriesTriagePanel } from '../features/inquiries/InquiriesTriagePanel';
 import { InquiryDetailDrawer } from '../features/inquiries/InquiryDetailDrawer';
 import { VacanciesAdminPanel } from '../features/vacancies/VacanciesAdminPanel';
+import { AdminCmsPanel } from '../features/admin/AdminCmsPanel';
+import { AdminSupportPanel } from '../features/admin/AdminSupportPanel';
+import { AdminPermissionsPanel } from '../features/admin/AdminPermissionsPanel';
+import { AdminActivityLogsPanel } from '../features/admin/AdminActivityLogsPanel';
 import type { Inquiry } from '../api/inquiries';
 import { getInquiries } from '../api/inquiries';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
@@ -1442,6 +1446,14 @@ export default function AdminDashboardPage(): ReactNode {
             </div>
           )}
         </div>
+      ) : activeTab === 'cms' ? (
+        <AdminCmsPanel />
+      ) : activeTab === 'support' ? (
+        <AdminSupportPanel />
+      ) : activeTab === 'permissions' ? (
+        <AdminPermissionsPanel />
+      ) : activeTab === 'logs' ? (
+        <AdminActivityLogsPanel />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <div>

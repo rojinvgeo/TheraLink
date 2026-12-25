@@ -215,4 +215,137 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
       await page.click('button:has-text("Cancel")');
     }
   });
+
+  test('Story 12.5: Admin CMS, Support Queue, Permissions, and Activity Logs render on live site', async ({ page }) => {
+    await page.route('**/api/v1/**', async (route) => {
+      const url = route.request().url();
+      if (url.includes('/admin/me/')) {
+        return route.fulfill({
+          json: {
+            id: 1,
+            username: 'admin@theralink.com',
+            email: 'admin@theralink.com',
+            name: 'Live Admin',
+            is_staff: true,
+            is_superuser: true,
+            permissions: {
+              can_manage_cms: true,
+              can_manage_support: true,
+              can_manage_crm: true,
+              can_manage_vacancies: true,
+              can_verify_users: true,
+              can_view_logs: true,
+            },
+          },
+        });
+      }
+      if (url.includes('/admin/cms/blogs/')) {
+        return route.fulfill({
+          json: [
+            {
+              id: 'blog-1',
+              title: 'Live CMS Article',
+              slug: 'live-cms-article',
+              category: 'Clinical',
+              summary: 'Summary',
+              content: 'Body',
+              is_published: true,
+              published_at: '2026-12-25T00:00:00Z',
+              created_at: '2026-12-25T00:00:00Z',
+              updated_at: '2026-12-25T00:00:00Z',
+            },
+          ],
+        });
+      }
+      if (url.includes('/admin/support-tickets/')) {
+        return route.fulfill({
+          json: [
+            {
+              id: 'tic-1',
+              user: null,
+              requester_name: 'Asha Kurian',
+              requester_email: 'asha@example.com',
+              requester_role: 'therapist',
+              subject: 'Certificate upload help',
+              category: 'technical',
+              category_label: 'Technical',
+              message: 'Need help uploading PDF',
+              status: 'open',
+              status_label: 'Open',
+              assigned_to: null,
+              assigned_to_email: '',
+              assigned_to_name: '',
+              admin_reply: '',
+              created_at: '2026-12-25T00:00:00Z',
+              updated_at: '2026-12-25T00:00:00Z',
+            },
+          ],
+        });
+      }
+      if (url.includes('/admin/recruiters/')) {
+        return route.fulfill({
+          json: [
+            {
+              id: 'rec-1',
+              user_id: 2,
+              full_name: 'Riya Menon',
+              email: 'riya@theralink.in',
+              phone_number: '',
+              department: 'Recruitment Operations',
+              is_active: true,
+              can_manage_cms: true,
+              can_manage_support: true,
+              can_manage_crm: true,
+              can_manage_vacancies: true,
+              can_verify_users: false,
+              can_view_logs: true,
+              invited_by_email: 'admin@theralink.com',
+              created_at: '2026-12-25T00:00:00Z',
+              updated_at: '2026-12-25T00:00:00Z',
+            },
+          ],
+        });
+      }
+      if (url.includes('/admin/activity-logs/')) {
+        return route.fulfill({
+          json: [
+            {
+              id: 'log-1',
+              actor_email: 'admin@theralink.com',
+              action: 'blog_created',
+              target_type: 'blog',
+              target_id: 'blog-1',
+              target_label: 'Live CMS Article',
+              details: '',
+              created_at: '2026-12-25T00:00:00Z',
+            },
+          ],
+        });
+      }
+      return route.fulfill({ json: [] });
+    });
+
+    await page.goto(`${LIVE_URL}/admin/login`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => {
+      localStorage.setItem('theralink_admin_token', 'live-smoke-token');
+    });
+    await page.goto(`${LIVE_URL}/admin/dashboard`, { waitUntil: 'domcontentloaded' });
+
+    await page.click('button:has-text("Website CMS")');
+    await expect(page.locator('h2:has-text("Website Content Management")')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('text=Live CMS Article')).toBeVisible();
+
+    await page.click('button:has-text("Support Queue")');
+    await expect(page.locator('h2:has-text("Customer Support Management")')).toBeVisible();
+    await expect(page.locator('text=Certificate upload help')).toBeVisible();
+
+    await page.click('button:has-text("Permissions")');
+    await expect(page.locator('h2:has-text("Role & Staff Permissions")')).toBeVisible();
+    await expect(page.locator('text=Riya Menon')).toBeVisible();
+
+    await page.click('button:has-text("Activity Logs")');
+    await expect(page.locator('h2:has-text("Admin Activity Logs")')).toBeVisible();
+    await expect(page.getByText('Read-Only Audit Trail', { exact: true })).toBeVisible();
+    await expect(page.locator('code:has-text("blog_created")')).toBeVisible();
+  });
 });
