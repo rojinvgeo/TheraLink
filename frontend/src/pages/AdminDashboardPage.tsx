@@ -10,6 +10,7 @@ import { AdminSupportPanel } from '../features/admin/AdminSupportPanel';
 import { AdminPermissionsPanel } from '../features/admin/AdminPermissionsPanel';
 import { AdminActivityLogsPanel } from '../features/admin/AdminActivityLogsPanel';
 import { AdminReportsPanel } from '../features/admin/AdminReportsPanel';
+import { AdminFinancePanel } from '../features/admin/AdminFinancePanel';
 import type { Inquiry } from '../api/inquiries';
 import { getInquiries } from '../api/inquiries';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
@@ -1455,6 +1456,8 @@ export default function AdminDashboardPage(): ReactNode {
         <AdminPermissionsPanel />
       ) : activeTab === 'reports' ? (
         <AdminReportsPanel />
+      ) : activeTab === 'finance' ? (
+        <AdminFinancePanel />
       ) : activeTab === 'logs' ? (
         <AdminActivityLogsPanel />
       ) : (

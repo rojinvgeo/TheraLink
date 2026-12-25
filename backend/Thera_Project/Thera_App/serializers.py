@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment, Invoice
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment, Invoice, ExpenseRecord
 
 class VacancySerializer(serializers.ModelSerializer):
     centre_name = serializers.SerializerMethodField()
@@ -1796,6 +1796,53 @@ class InvoiceSerializer(serializers.ModelSerializer):
         ]
 
 
+class ExpenseRecordSerializer(serializers.ModelSerializer):
+    category_label = serializers.CharField(source='get_category_display', read_only=True)
+    recorded_by_email = serializers.EmailField(source='recorded_by.email', read_only=True, default='')
+
+    class Meta:
+        model = ExpenseRecord
+        fields = [
+            'id',
+            'title',
+            'category',
+            'category_label',
+            'amount',
+            'expense_date',
+            'reference',
+            'notes',
+            'recorded_by_email',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'category_label', 'recorded_by_email', 'created_at']
+
+
+class AdminPayoutRequestSerializer(serializers.ModelSerializer):
+    partner_company = serializers.CharField(source='partner.company_name', read_only=True)
+    partner_email = serializers.EmailField(source='partner.user.email', read_only=True)
+    status_label = serializers.CharField(source='get_status_display', read_only=True)
+    method_label = serializers.CharField(source='get_payout_method_display', read_only=True)
+
+    class Meta:
+        model = PayoutRequest
+        fields = [
+            'id',
+            'partner',
+            'partner_company',
+            'partner_email',
+            'amount',
+            'payout_method',
+            'method_label',
+            'payout_details',
+            'status',
+            'status_label',
+            'reference_number',
+            'admin_notes',
+            'created_at',
+            'updated_at',
+        ]
+
+
 class AdminPartnerSupportTicketSerializer(serializers.ModelSerializer):
     partner_company = serializers.CharField(source='partner.company_name', read_only=True)
     partner_email = serializers.EmailField(source='partner.user.email', read_only=True)
@@ -1877,6 +1924,53 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'gst_amount',
             'total_amount',
             'issued_at',
+        ]
+
+
+class ExpenseRecordSerializer(serializers.ModelSerializer):
+    category_label = serializers.CharField(source='get_category_display', read_only=True)
+    recorded_by_email = serializers.EmailField(source='recorded_by.email', read_only=True, default='')
+
+    class Meta:
+        model = ExpenseRecord
+        fields = [
+            'id',
+            'title',
+            'category',
+            'category_label',
+            'amount',
+            'expense_date',
+            'reference',
+            'notes',
+            'recorded_by_email',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'category_label', 'recorded_by_email', 'created_at']
+
+
+class AdminPayoutRequestSerializer(serializers.ModelSerializer):
+    partner_company = serializers.CharField(source='partner.company_name', read_only=True)
+    partner_email = serializers.EmailField(source='partner.user.email', read_only=True)
+    status_label = serializers.CharField(source='get_status_display', read_only=True)
+    method_label = serializers.CharField(source='get_payout_method_display', read_only=True)
+
+    class Meta:
+        model = PayoutRequest
+        fields = [
+            'id',
+            'partner',
+            'partner_company',
+            'partner_email',
+            'amount',
+            'payout_method',
+            'method_label',
+            'payout_details',
+            'status',
+            'status_label',
+            'reference_number',
+            'admin_notes',
+            'created_at',
+            'updated_at',
         ]
 
 

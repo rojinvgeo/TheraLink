@@ -107,6 +107,11 @@ from .views import (
     UserInvoiceListView,
     UserInvoiceDownloadView,
     PartnerSubscriptionRenewView,
+    AdminFinanceOverviewView,
+    AdminPaymentRefundView,
+    AdminPayoutActionView,
+    AdminPayoutStatementView,
+    AdminExpenseListCreateView,
 )
 
 router = DefaultRouter()
@@ -219,6 +224,11 @@ urlpatterns = [
     path('invoices/', UserInvoiceListView.as_view(), name='user-invoice-list'),
     path('invoices/<uuid:pk>/download/', UserInvoiceDownloadView.as_view(), name='user-invoice-download'),
     path('partner/subscription/renew/', PartnerSubscriptionRenewView.as_view(), name='partner-subscription-renew'),
+    path('admin/finance/overview/', AdminFinanceOverviewView.as_view(), name='admin-finance-overview'),
+    path('admin/finance/refund/', AdminPaymentRefundView.as_view(), name='admin-finance-refund'),
+    path('admin/finance/payouts/<uuid:pk>/', AdminPayoutActionView.as_view(), name='admin-finance-payout-action'),
+    path('admin/finance/payouts/<uuid:pk>/statement/', AdminPayoutStatementView.as_view(), name='admin-finance-payout-statement'),
+    path('admin/finance/expenses/', AdminExpenseListCreateView.as_view(), name='admin-finance-expenses'),
     path('', include(router.urls)),
 ]
 

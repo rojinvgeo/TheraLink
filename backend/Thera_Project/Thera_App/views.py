@@ -20,7 +20,7 @@ from .permissions import (
     IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre, IsSuperUser,
     get_admin_permissions, CanManageCMS, CanManageSupport, CanViewActivityLogs,
 )
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment, Invoice
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment, Invoice, ExpenseRecord
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer, PartnerAdminVerifySerializer,
@@ -59,6 +59,8 @@ from .serializers import (
     AdminPartnerSupportTicketSerializer,
     PlatformPaymentSerializer,
     InvoiceSerializer,
+    ExpenseRecordSerializer,
+    AdminPayoutRequestSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -3361,6 +3363,259 @@ class PlatformCheckoutCreateView(APIView):
         }, status=status.HTTP_201_CREATED)
 
 
+class AdminFinanceOverviewView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        from decimal import Decimal
+
+        platform_qs = PlatformPayment.objects.select_related('user', 'centre', 'partner')
+        centre_qs = CentrePayment.objects.select_related('centre__user')
+        partner_qs = RazorpayPayment.objects.select_related('partner__user')
+
+        subscriptions_rev = Decimal('0.00')
+        featured_rev = Decimal('0.00')
+        service_rev = Decimal('0.00')
+        total_refunded = Decimal('0.00')
+
+        unified_payments = []
+
+        for p in platform_qs:
+            amt = p.total_amount or Decimal('0.00')
+            if p.status == 'captured':
+                if p.payment_type in ('centre_subscription', 'partner_subscription'):
+                    subscriptions_rev += amt
+                elif p.payment_type == 'featured_job':
+                    featured_rev += amt
+                elif p.payment_type == 'recruitment_service':
+                    service_rev += amt
+            elif p.status == 'refunded':
+                total_refunded += amt
+
+            customer = p.centre.centre_name if p.centre else (p.partner.company_name if p.partner else p.user.email)
+            unified_payments.append({
+                'source': 'platform',
+                'id': str(p.id),
+                'order_id': p.order_id,
+                'payment_id': p.payment_id or '',
+                'customer_name': customer,
+                'stream': p.get_payment_type_display(),
+                'total_amount': float(amt),
+                'status': p.status,
+                'created_at': p.created_at.isoformat(),
+            })
+
+        for p in centre_qs:
+            amt = p.total_amount or Decimal('0.00')
+            if p.status == 'captured':
+                subscriptions_rev += amt
+            elif p.status == 'refunded':
+                total_refunded += amt
+            unified_payments.append({
+                'source': 'centre',
+                'id': str(p.id),
+                'order_id': p.order_id,
+                'payment_id': p.payment_id or '',
+                'customer_name': p.centre.centre_name,
+                'stream': f"Centre Plan ({p.plan_name})",
+                'total_amount': float(amt),
+                'status': p.status,
+                'created_at': p.created_at.isoformat(),
+            })
+
+        for p in partner_qs:
+            amt = p.amount or Decimal('0.00')
+            if p.status == 'captured':
+                subscriptions_rev += amt
+            elif p.status == 'refunded':
+                total_refunded += amt
+            unified_payments.append({
+                'source': 'partner',
+                'id': str(p.id),
+                'order_id': p.order_id,
+                'payment_id': p.payment_id or '',
+                'customer_name': p.partner.company_name,
+                'stream': 'Partner Registration',
+                'total_amount': float(amt),
+                'status': p.status,
+                'created_at': p.created_at.isoformat(),
+            })
+
+        unified_payments.sort(key=lambda item: item['created_at'], reverse=True)
+
+        expenses = list(ExpenseRecord.objects.select_related('recorded_by').all())
+        total_expenses = sum((e.amount for e in expenses), Decimal('0.00'))
+
+        payouts = list(PayoutRequest.objects.select_related('partner__user').all())
+        pending_payouts = sum(
+            (p.amount for p in payouts if p.status in ('requested', 'approved')),
+            Decimal('0.00'),
+        )
+        paid_payouts = sum(
+            (p.amount for p in payouts if p.status == 'paid'),
+            Decimal('0.00'),
+        )
+
+        total_revenue = subscriptions_rev + featured_rev + service_rev
+        net_balance = total_revenue - total_expenses - paid_payouts
+
+        return Response({
+            'summary': {
+                'total_revenue': float(total_revenue),
+                'subscriptions_revenue': float(subscriptions_rev),
+                'featured_jobs_revenue': float(featured_rev),
+                'recruitment_services_revenue': float(service_rev),
+                'total_refunded': float(total_refunded),
+                'total_expenses': float(total_expenses),
+                'pending_payouts': float(pending_payouts),
+                'paid_payouts': float(paid_payouts),
+                'net_balance': float(net_balance),
+            },
+            'payments': unified_payments[:50],
+            'payouts': AdminPayoutRequestSerializer(payouts, many=True).data,
+            'expenses': ExpenseRecordSerializer(expenses, many=True).data,
+        }, status=status.HTTP_200_OK)
+
+
+class AdminPaymentRefundView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def post(self, request):
+        from django.shortcuts import get_object_or_404
+        from .payments import refund_razorpay_payment
+
+        source = (request.data.get('source') or '').strip()
+        pk = request.data.get('id')
+        reason = (request.data.get('reason') or '').strip()
+
+        if source == 'platform':
+            payment = get_object_or_404(PlatformPayment, pk=pk)
+            amount_paise = int((payment.total_amount or 0) * 100)
+        elif source == 'centre':
+            payment = get_object_or_404(CentrePayment, pk=pk)
+            amount_paise = int((payment.total_amount or 0) * 100)
+        elif source == 'partner':
+            payment = get_object_or_404(RazorpayPayment, pk=pk)
+            amount_paise = int((payment.amount or 0) * 100)
+        else:
+            return Response({'detail': 'Invalid payment source.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if payment.status == 'refunded':
+            return Response({'detail': 'Payment is already refunded.'}, status=status.HTTP_400_BAD_REQUEST)
+        if payment.status != 'captured':
+            return Response({'detail': 'Only captured payments can be refunded.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        refund_info = refund_razorpay_payment(payment.payment_id, amount_paise=amount_paise)
+        payment.status = 'refunded'
+        payment.save(update_fields=['status', 'updated_at'])
+
+        log_admin_action(
+            request.user,
+            'payment_refunded',
+            f'{source}_payment',
+            payment.pk,
+            payment.order_id,
+            reason or f"Refund ID: {refund_info.get('id', 'local')}",
+        )
+
+        return Response({
+            'success': True,
+            'status': payment.status,
+            'refund_id': refund_info.get('id', ''),
+        }, status=status.HTTP_200_OK)
+
+
+class AdminPayoutActionView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, pk):
+        from decimal import Decimal
+        from django.shortcuts import get_object_or_404
+
+        payout = get_object_or_404(PayoutRequest.objects.select_related('partner__user'), pk=pk)
+        action = (request.data.get('action') or '').strip()
+        reference_number = (request.data.get('reference_number') or '').strip()
+        admin_notes = (request.data.get('admin_notes') or '').strip()
+
+        if payout.status == 'paid':
+            return Response({'detail': 'Payout has already been marked as paid.'}, status=status.HTTP_400_BAD_REQUEST)
+        if payout.status == 'rejected':
+            return Response({'detail': 'Rejected payouts cannot be modified.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if action == 'approve':
+            payout.status = 'approved'
+        elif action == 'mark_paid':
+            if not reference_number:
+                return Response(
+                    {'detail': 'reference_number is required when marking a payout as paid.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            payout.status = 'paid'
+            payout.reference_number = reference_number
+
+            remaining = payout.amount or Decimal('0.00')
+            eligible_comms = ReferralCommission.objects.filter(
+                partner=payout.partner, status='eligible'
+            ).order_by('created_at')
+            for comm in eligible_comms:
+                if remaining <= Decimal('0.00'):
+                    break
+                comm.status = 'paid'
+                comm.save(update_fields=['status', 'updated_at'])
+                remaining -= comm.amount
+        elif action == 'reject':
+            payout.status = 'rejected'
+        else:
+            return Response({'detail': 'Invalid action. Use approve, mark_paid, or reject.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if admin_notes:
+            payout.admin_notes = admin_notes
+        payout.save()
+
+        log_admin_action(
+            request.user,
+            f'payout_{payout.status}',
+            'payout_request',
+            payout.pk,
+            payout.partner.company_name,
+            f"Amount: {payout.amount}; Ref: {payout.reference_number}",
+        )
+
+        return Response(AdminPayoutRequestSerializer(payout).data, status=status.HTTP_200_OK)
+
+
+class AdminPayoutStatementView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request, pk):
+        from django.http import HttpResponse
+        from django.shortcuts import get_object_or_404
+        from .invoices import build_commission_statement_pdf
+
+        payout = get_object_or_404(PayoutRequest.objects.select_related('partner__user'), pk=pk)
+        pdf_bytes = build_commission_statement_pdf(payout)
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="commission-statement-{str(payout.id)[:8]}.pdf"'
+        return response
+
+
+class AdminExpenseListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsAdminUser]
+    serializer_class = ExpenseRecordSerializer
+    queryset = ExpenseRecord.objects.select_related('recorded_by').all()
+
+    def perform_create(self, serializer):
+        expense = serializer.save(recorded_by=self.request.user)
+        log_admin_action(
+            self.request.user,
+            'expense_recorded',
+            'expense',
+            expense.pk,
+            expense.title,
+            f"Category: {expense.category}; Amount: {expense.amount}",
+        )
+
+
 class PlatformPaymentVerifyView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -3502,6 +3757,259 @@ class PartnerSubscriptionRenewView(APIView):
             'key_id': key_id,
             'test_mode': order_id.startswith('order_local_'),
         }, status=status.HTTP_201_CREATED)
+
+
+class AdminFinanceOverviewView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        from decimal import Decimal
+
+        platform_qs = PlatformPayment.objects.select_related('user', 'centre', 'partner')
+        centre_qs = CentrePayment.objects.select_related('centre__user')
+        partner_qs = RazorpayPayment.objects.select_related('partner__user')
+
+        subscriptions_rev = Decimal('0.00')
+        featured_rev = Decimal('0.00')
+        service_rev = Decimal('0.00')
+        total_refunded = Decimal('0.00')
+
+        unified_payments = []
+
+        for p in platform_qs:
+            amt = p.total_amount or Decimal('0.00')
+            if p.status == 'captured':
+                if p.payment_type in ('centre_subscription', 'partner_subscription'):
+                    subscriptions_rev += amt
+                elif p.payment_type == 'featured_job':
+                    featured_rev += amt
+                elif p.payment_type == 'recruitment_service':
+                    service_rev += amt
+            elif p.status == 'refunded':
+                total_refunded += amt
+
+            customer = p.centre.centre_name if p.centre else (p.partner.company_name if p.partner else p.user.email)
+            unified_payments.append({
+                'source': 'platform',
+                'id': str(p.id),
+                'order_id': p.order_id,
+                'payment_id': p.payment_id or '',
+                'customer_name': customer,
+                'stream': p.get_payment_type_display(),
+                'total_amount': float(amt),
+                'status': p.status,
+                'created_at': p.created_at.isoformat(),
+            })
+
+        for p in centre_qs:
+            amt = p.total_amount or Decimal('0.00')
+            if p.status == 'captured':
+                subscriptions_rev += amt
+            elif p.status == 'refunded':
+                total_refunded += amt
+            unified_payments.append({
+                'source': 'centre',
+                'id': str(p.id),
+                'order_id': p.order_id,
+                'payment_id': p.payment_id or '',
+                'customer_name': p.centre.centre_name,
+                'stream': f"Centre Plan ({p.plan_name})",
+                'total_amount': float(amt),
+                'status': p.status,
+                'created_at': p.created_at.isoformat(),
+            })
+
+        for p in partner_qs:
+            amt = p.amount or Decimal('0.00')
+            if p.status == 'captured':
+                subscriptions_rev += amt
+            elif p.status == 'refunded':
+                total_refunded += amt
+            unified_payments.append({
+                'source': 'partner',
+                'id': str(p.id),
+                'order_id': p.order_id,
+                'payment_id': p.payment_id or '',
+                'customer_name': p.partner.company_name,
+                'stream': 'Partner Registration',
+                'total_amount': float(amt),
+                'status': p.status,
+                'created_at': p.created_at.isoformat(),
+            })
+
+        unified_payments.sort(key=lambda item: item['created_at'], reverse=True)
+
+        expenses = list(ExpenseRecord.objects.select_related('recorded_by').all())
+        total_expenses = sum((e.amount for e in expenses), Decimal('0.00'))
+
+        payouts = list(PayoutRequest.objects.select_related('partner__user').all())
+        pending_payouts = sum(
+            (p.amount for p in payouts if p.status in ('requested', 'approved')),
+            Decimal('0.00'),
+        )
+        paid_payouts = sum(
+            (p.amount for p in payouts if p.status == 'paid'),
+            Decimal('0.00'),
+        )
+
+        total_revenue = subscriptions_rev + featured_rev + service_rev
+        net_balance = total_revenue - total_expenses - paid_payouts
+
+        return Response({
+            'summary': {
+                'total_revenue': float(total_revenue),
+                'subscriptions_revenue': float(subscriptions_rev),
+                'featured_jobs_revenue': float(featured_rev),
+                'recruitment_services_revenue': float(service_rev),
+                'total_refunded': float(total_refunded),
+                'total_expenses': float(total_expenses),
+                'pending_payouts': float(pending_payouts),
+                'paid_payouts': float(paid_payouts),
+                'net_balance': float(net_balance),
+            },
+            'payments': unified_payments[:50],
+            'payouts': AdminPayoutRequestSerializer(payouts, many=True).data,
+            'expenses': ExpenseRecordSerializer(expenses, many=True).data,
+        }, status=status.HTTP_200_OK)
+
+
+class AdminPaymentRefundView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def post(self, request):
+        from django.shortcuts import get_object_or_404
+        from .payments import refund_razorpay_payment
+
+        source = (request.data.get('source') or '').strip()
+        pk = request.data.get('id')
+        reason = (request.data.get('reason') or '').strip()
+
+        if source == 'platform':
+            payment = get_object_or_404(PlatformPayment, pk=pk)
+            amount_paise = int((payment.total_amount or 0) * 100)
+        elif source == 'centre':
+            payment = get_object_or_404(CentrePayment, pk=pk)
+            amount_paise = int((payment.total_amount or 0) * 100)
+        elif source == 'partner':
+            payment = get_object_or_404(RazorpayPayment, pk=pk)
+            amount_paise = int((payment.amount or 0) * 100)
+        else:
+            return Response({'detail': 'Invalid payment source.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if payment.status == 'refunded':
+            return Response({'detail': 'Payment is already refunded.'}, status=status.HTTP_400_BAD_REQUEST)
+        if payment.status != 'captured':
+            return Response({'detail': 'Only captured payments can be refunded.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        refund_info = refund_razorpay_payment(payment.payment_id, amount_paise=amount_paise)
+        payment.status = 'refunded'
+        payment.save(update_fields=['status', 'updated_at'])
+
+        log_admin_action(
+            request.user,
+            'payment_refunded',
+            f'{source}_payment',
+            payment.pk,
+            payment.order_id,
+            reason or f"Refund ID: {refund_info.get('id', 'local')}",
+        )
+
+        return Response({
+            'success': True,
+            'status': payment.status,
+            'refund_id': refund_info.get('id', ''),
+        }, status=status.HTTP_200_OK)
+
+
+class AdminPayoutActionView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, pk):
+        from decimal import Decimal
+        from django.shortcuts import get_object_or_404
+
+        payout = get_object_or_404(PayoutRequest.objects.select_related('partner__user'), pk=pk)
+        action = (request.data.get('action') or '').strip()
+        reference_number = (request.data.get('reference_number') or '').strip()
+        admin_notes = (request.data.get('admin_notes') or '').strip()
+
+        if payout.status == 'paid':
+            return Response({'detail': 'Payout has already been marked as paid.'}, status=status.HTTP_400_BAD_REQUEST)
+        if payout.status == 'rejected':
+            return Response({'detail': 'Rejected payouts cannot be modified.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if action == 'approve':
+            payout.status = 'approved'
+        elif action == 'mark_paid':
+            if not reference_number:
+                return Response(
+                    {'detail': 'reference_number is required when marking a payout as paid.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            payout.status = 'paid'
+            payout.reference_number = reference_number
+
+            remaining = payout.amount or Decimal('0.00')
+            eligible_comms = ReferralCommission.objects.filter(
+                partner=payout.partner, status='eligible'
+            ).order_by('created_at')
+            for comm in eligible_comms:
+                if remaining <= Decimal('0.00'):
+                    break
+                comm.status = 'paid'
+                comm.save(update_fields=['status', 'updated_at'])
+                remaining -= comm.amount
+        elif action == 'reject':
+            payout.status = 'rejected'
+        else:
+            return Response({'detail': 'Invalid action. Use approve, mark_paid, or reject.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if admin_notes:
+            payout.admin_notes = admin_notes
+        payout.save()
+
+        log_admin_action(
+            request.user,
+            f'payout_{payout.status}',
+            'payout_request',
+            payout.pk,
+            payout.partner.company_name,
+            f"Amount: {payout.amount}; Ref: {payout.reference_number}",
+        )
+
+        return Response(AdminPayoutRequestSerializer(payout).data, status=status.HTTP_200_OK)
+
+
+class AdminPayoutStatementView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request, pk):
+        from django.http import HttpResponse
+        from django.shortcuts import get_object_or_404
+        from .invoices import build_commission_statement_pdf
+
+        payout = get_object_or_404(PayoutRequest.objects.select_related('partner__user'), pk=pk)
+        pdf_bytes = build_commission_statement_pdf(payout)
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="commission-statement-{str(payout.id)[:8]}.pdf"'
+        return response
+
+
+class AdminExpenseListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsAdminUser]
+    serializer_class = ExpenseRecordSerializer
+    queryset = ExpenseRecord.objects.select_related('recorded_by').all()
+
+    def perform_create(self, serializer):
+        expense = serializer.save(recorded_by=self.request.user)
+        log_admin_action(
+            self.request.user,
+            'expense_recorded',
+            'expense',
+            expense.pk,
+            expense.title,
+            f"Category: {expense.category}; Amount: {expense.amount}",
+        )
 
 
 

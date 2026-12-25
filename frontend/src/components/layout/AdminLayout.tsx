@@ -21,7 +21,8 @@ import {
   LifeBuoy,
   KeyRound,
   ScrollText,
-  BarChart3
+  BarChart3,
+  IndianRupee
 } from 'lucide-react';
 
 export type AdminTab =
@@ -34,6 +35,7 @@ export type AdminTab =
   | 'requests'
   | 'crm'
   | 'reports'
+  | 'finance'
   | 'cms'
   | 'support'
   | 'permissions'
@@ -118,6 +120,11 @@ export function AdminLayout({ children, activeTab, setActiveTab, isSuperUser = f
       id: 'reports' as const,
       label: 'Reports',
       icon: <BarChart3 size={20} />,
+    },
+    {
+      id: 'finance' as const,
+      label: 'Revenue & Payouts',
+      icon: <IndianRupee size={20} />,
     },
     {
       id: 'cms' as const,

@@ -604,4 +604,103 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     const pdfDownload = await pdfPromise;
     expect(pdfDownload.suggestedFilename()).toContain('TL-INV-2026-0009.pdf');
   });
+
+  test('Story 13.3: Admin Revenue, Refunds, Payouts, and Expense Tracker render on live site', async ({ page }) => {
+    await page.route('**/api/v1/**', async (route) => {
+      const url = route.request().url();
+      if (url.includes('/admin/me/')) {
+        return route.fulfill({
+          json: {
+            id: 1,
+            username: 'admin@theralink.com',
+            email: 'admin@theralink.com',
+            is_superuser: true,
+            permissions: {
+              can_manage_cms: true,
+              can_manage_support: true,
+              can_manage_crm: true,
+              can_manage_vacancies: true,
+              can_verify_users: true,
+              can_view_logs: true,
+            },
+          },
+        });
+      }
+      if (url.includes('/admin/finance/overview/')) {
+        return route.fulfill({
+          json: {
+            summary: {
+              total_revenue: 1178.82,
+              subscriptions_revenue: 0,
+              featured_jobs_revenue: 1178.82,
+              recruitment_services_revenue: 0,
+              total_refunded: 0,
+              total_expenses: 500,
+              pending_payouts: 2500,
+              paid_payouts: 0,
+              net_balance: 678.82,
+            },
+            payments: [
+              {
+                source: 'platform',
+                id: 'pay-live-133',
+                order_id: 'order_live_133',
+                payment_id: 'pay_local_133',
+                customer_name: 'Hope Child Development Centre',
+                stream: 'Featured Job Boost',
+                total_amount: 1178.82,
+                status: 'captured',
+                created_at: '2026-12-25T10:00:00Z',
+              },
+            ],
+            payouts: [
+              {
+                id: 'payout-live-133',
+                partner: 1,
+                partner_company: 'Bridge Partners',
+                partner_email: 'bridge@example.com',
+                amount: '2500.00',
+                payout_method: 'upi',
+                method_label: 'UPI',
+                payout_details: 'bridge@upi',
+                status: 'requested',
+                status_label: 'Requested',
+                reference_number: '',
+                admin_notes: '',
+                created_at: '2026-12-25T10:00:00Z',
+                updated_at: '2026-12-25T10:00:00Z',
+              },
+            ],
+            expenses: [
+              {
+                id: 'exp-live-133',
+                title: 'Cloud Hosting',
+                category: 'software',
+                category_label: 'Software & Infra',
+                amount: '500.00',
+                expense_date: '2026-12-25',
+                reference: '',
+                notes: '',
+                recorded_by_email: 'admin@theralink.com',
+                created_at: '2026-12-25T10:00:00Z',
+              },
+            ],
+          },
+        });
+      }
+      return route.fulfill({ json: [] });
+    });
+
+    await page.goto(`${LIVE_URL}/admin/login`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => {
+      localStorage.setItem('theralink_admin_token', 'live-smoke-token');
+    });
+    await page.goto(`${LIVE_URL}/admin/dashboard`, { waitUntil: 'domcontentloaded' });
+
+    await page.click('button:has-text("Revenue & Payouts")');
+    await expect(page.locator('h2:has-text("Revenue, Refunds & Payouts")')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Bridge Partners')).toBeVisible();
+    await expect(page.getByText('order_live_133')).toBeVisible();
+    await expect(page.getByText('Cloud Hosting')).toBeVisible();
+  });
 });

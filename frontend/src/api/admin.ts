@@ -701,3 +701,127 @@ export async function downloadAdminReport(params: {
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+export interface AdminFinanceSummary {
+  total_revenue: number;
+  subscriptions_revenue: number;
+  featured_jobs_revenue: number;
+  recruitment_services_revenue: number;
+  total_refunded: number;
+  total_expenses: number;
+  pending_payouts: number;
+  paid_payouts: number;
+  net_balance: number;
+}
+
+export interface AdminFinancePaymentItem {
+  source: 'platform' | 'centre' | 'partner';
+  id: string;
+  order_id: string;
+  payment_id: string;
+  customer_name: string;
+  stream: string;
+  total_amount: number;
+  status: string;
+  created_at: string;
+}
+
+export interface AdminPayoutItem {
+  id: string;
+  partner: number;
+  partner_company: string;
+  partner_email: string;
+  amount: string;
+  payout_method: string;
+  method_label: string;
+  payout_details: string;
+  status: 'requested' | 'approved' | 'paid' | 'rejected';
+  status_label: string;
+  reference_number: string;
+  admin_notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminExpenseItem {
+  id: string;
+  title: string;
+  category: string;
+  category_label: string;
+  amount: string;
+  expense_date: string;
+  reference: string;
+  notes: string;
+  recorded_by_email: string;
+  created_at: string;
+}
+
+export interface AdminFinanceOverview {
+  summary: AdminFinanceSummary;
+  payments: AdminFinancePaymentItem[];
+  payouts: AdminPayoutItem[];
+  expenses: AdminExpenseItem[];
+}
+
+export async function getAdminFinanceOverview(): Promise<AdminFinanceOverview> {
+  return apiRequest<AdminFinanceOverview>('/admin/finance/overview/', { method: 'GET' });
+}
+
+export async function refundAdminPayment(input: {
+  source: 'platform' | 'centre' | 'partner';
+  id: string;
+  reason?: string;
+}): Promise<{ success: boolean; status: string; refund_id: string }> {
+  return apiRequest<{ success: boolean; status: string; refund_id: string }>('/admin/finance/refund/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminPayout(
+  id: string,
+  input: {
+    action: 'approve' | 'mark_paid' | 'reject';
+    reference_number?: string;
+    admin_notes?: string;
+  }
+): Promise<AdminPayoutItem> {
+  return apiRequest<AdminPayoutItem>(`/admin/finance/payouts/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function downloadAdminPayoutStatement(id: string): Promise<void> {
+  const token = localStorage.getItem('theralink_admin_token');
+  const response = await fetch(`${API_BASE_URL}/admin/finance/payouts/${id}/statement/`, {
+    method: 'GET',
+    headers: token ? { Authorization: `Token ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error('Failed to download commission statement.');
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `commission-statement-${id.slice(0, 8)}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function createAdminExpense(input: {
+  title: string;
+  category: string;
+  amount: string;
+  expense_date: string;
+  reference?: string;
+  notes?: string;
+}): Promise<AdminExpenseItem> {
+  return apiRequest<AdminExpenseItem>('/admin/finance/expenses/', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}

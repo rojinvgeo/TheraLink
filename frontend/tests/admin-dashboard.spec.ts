@@ -158,5 +158,12 @@ test.describe('Admin Dashboard Partners Tab Flow', () => {
     await page.click('button:has-text("Download Report")');
     const pdfDownload = await pdfDownloadPromise;
     expect(pdfDownload.suggestedFilename()).toContain('.pdf');
+
+    // 13. Story 13.3: Revenue, Refunds & Payouts
+    await page.click('button:has-text("Revenue & Payouts")');
+    await expect(page.locator('h2:has-text("Revenue, Refunds & Payouts")')).toBeVisible();
+    await expect(page.getByText('Partner Payout Requests & Commission Statements')).toBeVisible();
+    await expect(page.getByText('Payments & Refunds')).toBeVisible();
+    await expect(page.getByText('Expense Tracker')).toBeVisible();
   });
 });

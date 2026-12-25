@@ -152,3 +152,61 @@ def build_invoice_pdf(invoice):
         f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
     )
     return bytes(pdf)
+
+
+def build_commission_statement_pdf(payout):
+    """Render a valid single-page Partner Commission Statement PDF 1.4."""
+    paid_date = payout.updated_at.strftime('%Y-%m-%d %H:%M UTC')
+    lines = [
+        "TheraLink Partner Commission Statement",
+        "TheraLink Healthcare Solutions Pvt. Ltd.",
+        "",
+        f"Statement ID:  CS-{str(payout.id)[:8].upper()}",
+        f"Partner:       {payout.partner.company_name}",
+        f"Partner Email: {payout.partner.user.email}",
+        f"Status:        {payout.get_status_display()}",
+        f"Date:          {paid_date}",
+        "",
+        "PAYOUT DETAILS",
+        f"Amount:           INR {payout.amount:.2f}",
+        f"Method:           {payout.get_payout_method_display()}",
+        f"Payout Details:   {payout.payout_details}",
+        f"Transfer Ref:     {payout.reference_number or 'Pending'}",
+        "",
+        "This is a computer-generated partner commission statement.",
+    ]
+
+    stream_cmds = ["BT", "/F1 11 Tf", "50 760 Td", "16 TL"]
+    for idx, line in enumerate(lines):
+        escaped = _pdf_escape(line)
+        if idx == 0:
+            stream_cmds.append(f"({escaped}) Tj")
+        else:
+            stream_cmds.append(f"T* ({escaped}) Tj")
+    stream_cmds.append("ET")
+    stream_bytes = "\n".join(stream_cmds).encode("latin-1", errors="replace")
+
+    objects = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+        b"4 0 obj\n<< /Length " + str(len(stream_bytes)).encode("ascii") + b" >>\nstream\n" + stream_bytes + b"\nendstream\nendobj\n",
+        b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    ]
+
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objects:
+        offsets.append(len(pdf))
+        pdf.extend(obj)
+
+    xref_pos = len(pdf)
+    pdf.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    pdf.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        pdf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+
+    pdf.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(pdf)

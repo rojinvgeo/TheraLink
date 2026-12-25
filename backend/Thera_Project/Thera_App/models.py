@@ -1257,6 +1257,39 @@ class Invoice(models.Model):
         return f"{self.invoice_number} ({self.customer_email})"
 
 
+class ExpenseRecord(models.Model):
+    CATEGORY_CHOICES = [
+        ('payout', 'Partner Payout'),
+        ('refund', 'Customer Refund'),
+        ('operations', 'Operations'),
+        ('marketing', 'Marketing'),
+        ('software', 'Software & Infra'),
+        ('other', 'Other'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=200)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='operations')
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    expense_date = models.DateField()
+    reference = models.CharField(max_length=100, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    recorded_by = models.ForeignKey(
+        'auth.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='recorded_expenses',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-expense_date', '-created_at']
+
+    def __str__(self):
+        return f"{self.title} - ₹{self.amount} ({self.category})"
+
+
 
 
 

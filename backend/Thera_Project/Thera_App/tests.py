@@ -3880,6 +3880,145 @@ class InvoicesAndRenewalsTestCase(APITestCase):
         self.assertGreater(self.partner_sub.expiry_date, expected_min)
 
 
+class AdminFinanceTestCase(APITestCase):
+    def setUp(self):
+        from .models import (
+            PartnerProfile,
+            PayoutRequest,
+            PlatformPayment,
+            ReferralCommission,
+            TherapistReferral,
+        )
+
+        self.admin = User.objects.create_user(
+            username='finance-admin@theralink.in',
+            email='finance-admin@theralink.in',
+            password='StrongPassword123!',
+            is_staff=True,
+        )
+        self.partner_user = User.objects.create_user(
+            username='finance-partner@theralink.in',
+            email='finance-partner@theralink.in',
+            password='StrongPassword123!',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.partner_user,
+            company_name='Apex Partners',
+            phone_number='9876533333',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.payment = PlatformPayment.objects.create(
+            user=self.partner_user,
+            partner=self.partner,
+            payment_type='featured_job',
+            description='Featured Boost',
+            order_id='order_fin_1',
+            payment_id='pay_local_fin_1',
+            amount='999.00',
+            gst_amount='179.82',
+            total_amount='1178.82',
+            status='captured',
+        )
+        self.ref = TherapistReferral.objects.create(
+            partner=self.partner,
+            candidate_name='Maya',
+            candidate_email='maya@example.com',
+            candidate_phone='9876544444',
+            consent_confirmed=True,
+            status='placed',
+        )
+        self.comm, _ = ReferralCommission.objects.get_or_create(
+            referral=self.ref,
+            defaults={'partner': self.partner, 'amount': '2500.00', 'status': 'eligible'},
+        )
+        self.payout = PayoutRequest.objects.create(
+            partner=self.partner,
+            amount='2500.00',
+            payout_method='upi',
+            payout_details='apex@upi',
+            status='requested',
+        )
+
+    def test_revenue_overview_refund_and_double_refund_guard(self):
+        self.client.force_authenticate(user=self.admin)
+
+        overview = self.client.get('/api/v1/admin/finance/overview/')
+        self.assertEqual(overview.status_code, status.HTTP_200_OK)
+        self.assertEqual(overview.data['summary']['featured_jobs_revenue'], 1178.82)
+        self.assertEqual(overview.data['summary']['pending_payouts'], 2500.0)
+
+        refund1 = self.client.post(
+            '/api/v1/admin/finance/refund/',
+            {'source': 'platform', 'id': str(self.payment.id), 'reason': 'Duplicate'},
+            format='json',
+        )
+        self.assertEqual(refund1.status_code, status.HTTP_200_OK)
+        self.assertEqual(refund1.data['status'], 'refunded')
+
+        # Double refund blocked
+        refund2 = self.client.post(
+            '/api/v1/admin/finance/refund/',
+            {'source': 'platform', 'id': str(self.payment.id)},
+            format='json',
+        )
+        self.assertEqual(refund2.status_code, status.HTTP_400_BAD_REQUEST)
+
+        overview2 = self.client.get('/api/v1/admin/finance/overview/')
+        self.assertEqual(overview2.data['summary']['featured_jobs_revenue'], 0.0)
+        self.assertEqual(overview2.data['summary']['total_refunded'], 1178.82)
+
+    def test_payout_approval_mark_paid_double_payout_guard_and_statement(self):
+        self.client.force_authenticate(user=self.admin)
+
+        approve = self.client.patch(
+            f'/api/v1/admin/finance/payouts/{self.payout.id}/',
+            {'action': 'approve'},
+            format='json',
+        )
+        self.assertEqual(approve.status_code, status.HTTP_200_OK)
+        self.assertEqual(approve.data['status'], 'approved')
+
+        # Missing reference_number rejected
+        bad_paid = self.client.patch(
+            f'/api/v1/admin/finance/payouts/{self.payout.id}/',
+            {'action': 'mark_paid'},
+            format='json',
+        )
+        self.assertEqual(bad_paid.status_code, status.HTTP_400_BAD_REQUEST)
+
+        paid = self.client.patch(
+            f'/api/v1/admin/finance/payouts/{self.payout.id}/',
+            {'action': 'mark_paid', 'reference_number': 'UTR998877'},
+            format='json',
+        )
+        self.assertEqual(paid.status_code, status.HTTP_200_OK)
+        self.assertEqual(paid.data['status'], 'paid')
+
+        self.comm.refresh_from_db()
+        self.assertEqual(self.comm.status, 'paid')
+
+        # Double payout blocked
+        double_paid = self.client.patch(
+            f'/api/v1/admin/finance/payouts/{self.payout.id}/',
+            {'action': 'mark_paid', 'reference_number': 'UTR000'},
+            format='json',
+        )
+        self.assertEqual(double_paid.status_code, status.HTTP_400_BAD_REQUEST)
+
+        stmt = self.client.get(f'/api/v1/admin/finance/payouts/{self.payout.id}/statement/')
+        self.assertEqual(stmt.status_code, status.HTTP_200_OK)
+        self.assertEqual(stmt['Content-Type'], 'application/pdf')
+        self.assertTrue(stmt.content.startswith(b'%PDF-1.4'))
+
+        exp = self.client.post(
+            '/api/v1/admin/finance/expenses/',
+            {'title': 'Cloud Hosting', 'category': 'software', 'amount': '500.00', 'expense_date': '2026-12-25'},
+            format='json',
+        )
+        self.assertEqual(exp.status_code, status.HTTP_201_CREATED)
+
+
 
 
 
