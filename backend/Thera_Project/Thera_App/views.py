@@ -3102,6 +3102,55 @@ class AdminStaffListView(APIView):
         ])
 
 
+class AdminReportsView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        from .reports import generate_report, parse_report_dates
+
+        report_type = (request.query_params.get('report_type') or 'conversion_funnel').strip()
+        start_str = request.query_params.get('start_date') or ''
+        end_str = request.query_params.get('end_date') or ''
+        try:
+            start_date, end_date = parse_report_dates(start_str, end_str)
+            data = generate_report(report_type, start_date, end_date)
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(data, status=status.HTTP_200_OK)
+
+
+class AdminReportExportView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        from django.http import HttpResponse
+        from .reports import build_report_csv, build_report_pdf, generate_report, parse_report_dates
+
+        report_type = (request.query_params.get('report_type') or 'conversion_funnel').strip()
+        export_format = (request.query_params.get('export_format') or 'csv').strip().lower()
+        start_str = request.query_params.get('start_date') or ''
+        end_str = request.query_params.get('end_date') or ''
+
+        if export_format not in ('csv', 'pdf'):
+            return Response({'detail': 'Unsupported export_format. Use csv or pdf.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            start_date, end_date = parse_report_dates(start_str, end_str)
+            data = generate_report(report_type, start_date, end_date)
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        filename = f"theralink-{report_type}-report.{export_format}"
+        if export_format == 'csv':
+            content = build_report_csv(data)
+            response = HttpResponse(content, content_type='text/csv; charset=utf-8')
+        else:
+            content = build_report_pdf(data)
+            response = HttpResponse(content, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+
+
 
 
 

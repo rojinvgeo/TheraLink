@@ -1,4 +1,4 @@
-import { apiRequest } from './client';
+import { API_BASE_URL, apiRequest } from './client';
 
 export interface AdminPermissions {
   can_manage_cms: boolean;
@@ -599,4 +599,105 @@ export async function updateAdminPartnerSupportTicket(
 
 export async function getAdminStaff(): Promise<AdminStaffMember[]> {
   return apiRequest<AdminStaffMember[]>('/admin/staff/', { method: 'GET' });
+}
+
+export type AdminReportType =
+  | 'conversion_funnel'
+  | 'time_to_hire'
+  | 'referral_summary'
+  | 'operations_overview';
+
+export type AdminReportFormat = 'csv' | 'pdf';
+
+export interface ConversionFunnelStage {
+  stage: string;
+  count: number;
+  conversion_from_applied: number;
+  step_conversion: number;
+}
+
+export interface TimeToHireVacancyRow {
+  vacancy_title: string;
+  centre_name: string;
+  hires: number;
+  avg_days_to_hire: number;
+  min_days: number;
+  max_days: number;
+}
+
+export interface ReferralStageRow {
+  stage: string;
+  code: string;
+  count: number;
+}
+
+export interface ReferralPartnerRow {
+  partner_name: string;
+  referrals: number;
+  placed: number;
+  conversion_rate: number;
+  commission_amount: number;
+}
+
+export interface OperationsMetricRow {
+  metric: string;
+  value: number;
+}
+
+export interface AdminReportData {
+  report_type: AdminReportType;
+  title: string;
+  start_date: string | null;
+  end_date: string | null;
+  generated_at: string;
+  summary: Record<string, number>;
+  stages?: ConversionFunnelStage[];
+  vacancy_breakdown?: TimeToHireVacancyRow[];
+  stage_counts?: ReferralStageRow[];
+  partner_breakdown?: ReferralPartnerRow[];
+  metrics?: OperationsMetricRow[];
+}
+
+export async function getAdminReport(params: {
+  report_type: AdminReportType;
+  start_date?: string;
+  end_date?: string;
+}): Promise<AdminReportData> {
+  const qs = new URLSearchParams({ report_type: params.report_type });
+  if (params.start_date) qs.set('start_date', params.start_date);
+  if (params.end_date) qs.set('end_date', params.end_date);
+  return apiRequest<AdminReportData>(`/admin/reports/?${qs.toString()}`, { method: 'GET' });
+}
+
+export async function downloadAdminReport(params: {
+  report_type: AdminReportType;
+  export_format: AdminReportFormat;
+  start_date?: string;
+  end_date?: string;
+}): Promise<void> {
+  const qs = new URLSearchParams({
+    report_type: params.report_type,
+    export_format: params.export_format,
+  });
+  if (params.start_date) qs.set('start_date', params.start_date);
+  if (params.end_date) qs.set('end_date', params.end_date);
+
+  const token = localStorage.getItem('theralink_admin_token');
+  const response = await fetch(`${API_BASE_URL}/admin/reports/export/?${qs.toString()}`, {
+    method: 'GET',
+    headers: token ? { Authorization: `Token ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to download report (${response.status})`);
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `theralink-${params.report_type}-report.${params.export_format}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

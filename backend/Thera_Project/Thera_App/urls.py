@@ -99,6 +99,8 @@ from .views import (
     AdminSupportTicketViewSet,
     AdminPartnerSupportTicketViewSet,
     AdminStaffListView,
+    AdminReportsView,
+    AdminReportExportView,
 )
 
 router = DefaultRouter()
@@ -202,6 +204,8 @@ urlpatterns = [
     path('announcements/', AnnouncementListView.as_view(), name='announcement-list'),
     path('support/', SupportTicketCreateView.as_view(), name='support-ticket-create'),
     path('admin/staff/', AdminStaffListView.as_view(), name='admin-staff-list'),
+    path('admin/reports/', AdminReportsView.as_view(), name='admin-reports'),
+    path('admin/reports/export/', AdminReportExportView.as_view(), name='admin-reports-export'),
     path('', include(router.urls)),
 ]
 

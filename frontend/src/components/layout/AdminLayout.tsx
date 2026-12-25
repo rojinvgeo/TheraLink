@@ -20,7 +20,8 @@ import {
   FileText,
   LifeBuoy,
   KeyRound,
-  ScrollText
+  ScrollText,
+  BarChart3
 } from 'lucide-react';
 
 export type AdminTab =
@@ -32,6 +33,7 @@ export type AdminTab =
   | 'candidates'
   | 'requests'
   | 'crm'
+  | 'reports'
   | 'cms'
   | 'support'
   | 'permissions'
@@ -111,6 +113,11 @@ export function AdminLayout({ children, activeTab, setActiveTab, isSuperUser = f
       id: 'crm' as const,
       label: 'Recruitment CRM',
       icon: <Kanban size={20} />,
+    },
+    {
+      id: 'reports' as const,
+      label: 'Reports',
+      icon: <BarChart3 size={20} />,
     },
     {
       id: 'cms' as const,

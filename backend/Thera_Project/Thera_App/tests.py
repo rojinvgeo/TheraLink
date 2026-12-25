@@ -3455,6 +3455,169 @@ class Story125AdminCMSSupportPermissionsLogsTests(APITestCase):
         )
 
 
+class AdminReportsTestCase(APITestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import (
+            CentreProfile,
+            JobApplication,
+            PartnerProfile,
+            ReferralCommission,
+            TherapistProfile,
+            TherapistReferral,
+            Vacancy,
+        )
+
+        self.admin = User.objects.create_user(
+            username='reports-admin@theralink.in',
+            email='reports-admin@theralink.in',
+            password='StrongPassword123!',
+            is_staff=True,
+        )
+        self.non_admin = User.objects.create_user(
+            username='regular-user@theralink.in',
+            email='regular-user@theralink.in',
+            password='StrongPassword123!',
+        )
+
+        centre_user = User.objects.create_user(
+            username='centre-rep@theralink.in',
+            email='centre-rep@theralink.in',
+            password='StrongPassword123!',
+        )
+        self.centre = CentreProfile.objects.create(
+            user=centre_user,
+            centre_name='Rainbow Care Centre',
+            contact_person='Meera',
+            phone_number='9876543210',
+            location='Kochi',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.vacancy = Vacancy.objects.create(
+            centre=self.centre,
+            title='Pediatric Speech Therapist',
+            slug='pediatric-speech-therapist-reports',
+            status='active',
+            approval_status='approved',
+            summary='Speech therapy role',
+        )
+
+        now = timezone.now()
+        statuses = ['submitted', 'shortlisted', 'interview_scheduled', 'offer_issued', 'joined']
+        for idx, st in enumerate(statuses):
+            t_user = User.objects.create_user(
+                username=f'therapist-rep-{idx}@theralink.in',
+                email=f'therapist-rep-{idx}@theralink.in',
+                password='StrongPassword123!',
+            )
+            t_profile = TherapistProfile.objects.create(
+                user=t_user,
+                phone_number=f'987650100{idx}',
+                is_verified=True,
+                verification_status='verified',
+            )
+            app = JobApplication.objects.create(
+                therapist=t_profile,
+                vacancy=self.vacancy,
+                status=st,
+                offer_status='accepted' if st == 'joined' else ('issued' if st == 'offer_issued' else 'not_issued'),
+                joining_status='joined' if st == 'joined' else 'not_confirmed',
+                joining_date=(now.date() + timedelta(days=10)) if st == 'joined' else None,
+            )
+            if st == 'offer_issued':
+                app.offer_issued_at = now + timedelta(days=4)
+                app.save(update_fields=['offer_issued_at'])
+
+        partner_user = User.objects.create_user(
+            username='partner-rep@theralink.in',
+            email='partner-rep@theralink.in',
+            password='StrongPassword123!',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=partner_user,
+            company_name='CareConnect Partners',
+            phone_number='9876500001',
+            is_verified=True,
+            verification_status='verified',
+        )
+        ref = TherapistReferral.objects.create(
+            partner=self.partner,
+            vacancy=self.vacancy,
+            candidate_name='Neha',
+            candidate_email='neha@example.com',
+            candidate_phone='9876500002',
+            consent_confirmed=True,
+            status='placed',
+        )
+        ReferralCommission.objects.get_or_create(
+            referral=ref,
+            defaults={
+                'partner': self.partner,
+                'amount': '2500.00',
+                'status': 'eligible',
+            },
+        )
+
+    def test_conversion_funnel_and_time_to_hire_calculations(self):
+        self.client.force_authenticate(user=self.admin)
+
+        funnel_resp = self.client.get('/api/v1/admin/reports/?report_type=conversion_funnel')
+        self.assertEqual(funnel_resp.status_code, status.HTTP_200_OK)
+        summary = funnel_resp.data['summary']
+        self.assertEqual(summary['total_applied'], 5)
+        self.assertEqual(summary['shortlisted'], 4)
+        self.assertEqual(summary['interviews'], 3)
+        self.assertEqual(summary['offers'], 2)
+        self.assertEqual(summary['joined'], 1)
+        self.assertEqual(summary['overall_conversion_rate'], 20.0)
+
+        tth_resp = self.client.get('/api/v1/admin/reports/?report_type=time_to_hire')
+        self.assertEqual(tth_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(tth_resp.data['summary']['total_hires'], 1)
+        self.assertEqual(tth_resp.data['summary']['avg_days_to_hire'], 10.0)
+        self.assertEqual(tth_resp.data['summary']['avg_days_to_offer'], 4.0)
+        self.assertEqual(len(tth_resp.data['vacancy_breakdown']), 1)
+
+    def test_referral_operations_and_csv_pdf_exports(self):
+        self.client.force_authenticate(user=self.admin)
+
+        ref_resp = self.client.get('/api/v1/admin/reports/?report_type=referral_summary')
+        self.assertEqual(ref_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(ref_resp.data['summary']['total_referrals'], 1)
+        self.assertEqual(ref_resp.data['summary']['placed_referrals'], 1)
+        self.assertEqual(ref_resp.data['summary']['eligible_commission'], 2500.0)
+
+        ops_resp = self.client.get('/api/v1/admin/reports/?report_type=operations_overview')
+        self.assertEqual(ops_resp.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(ops_resp.data['summary']['active_vacancies'], 1)
+
+        csv_resp = self.client.get('/api/v1/admin/reports/export/?report_type=conversion_funnel&export_format=csv')
+        self.assertEqual(csv_resp.status_code, status.HTTP_200_OK)
+        self.assertIn('text/csv', csv_resp['Content-Type'])
+        self.assertIn('Applied,5', csv_resp.content.decode('utf-8'))
+
+        pdf_resp = self.client.get('/api/v1/admin/reports/export/?report_type=time_to_hire&export_format=pdf')
+        self.assertEqual(pdf_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(pdf_resp['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf_resp.content.startswith(b'%PDF-1.4'))
+
+    def test_reports_permissions_and_validation(self):
+        self.client.force_authenticate(user=self.non_admin)
+        self.assertEqual(self.client.get('/api/v1/admin/reports/').status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.admin)
+        self.assertEqual(
+            self.client.get('/api/v1/admin/reports/?report_type=unknown').status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.get('/api/v1/admin/reports/?start_date=bad-date').status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+
 
 
 

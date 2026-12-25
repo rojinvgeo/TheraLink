@@ -133,5 +133,30 @@ test.describe('Admin Dashboard Partners Tab Flow', () => {
     await page.click('button:has-text("Activity Logs")');
     await expect(page.locator('h2:has-text("Admin Activity Logs")')).toBeVisible();
     await expect(page.getByText('Read-Only Audit Trail', { exact: true })).toBeVisible();
+
+    // 12. Story 12.6: Recruitment Conversion & Time-to-Hire Reports
+    await page.click('button:has-text("Reports")');
+    await expect(page.locator('h2:has-text("Recruitment Reports & Exports")')).toBeVisible();
+    await expect(page.locator('h3:has-text("Hiring Conversion Funnel")')).toBeVisible();
+
+    await page.selectOption('select[aria-label="Report type"]', 'time_to_hire');
+    await expect(page.locator('h3:has-text("Average Time-to-Hire by Vacancy")')).toBeVisible();
+
+    await page.selectOption('select[aria-label="Report type"]', 'referral_summary');
+    await expect(page.locator('h3:has-text("Referral Pipeline Distribution")')).toBeVisible();
+
+    await page.selectOption('select[aria-label="Report type"]', 'operations_overview');
+    await expect(page.locator('th:has-text("Operational Metric")')).toBeVisible();
+
+    const csvDownloadPromise = page.waitForEvent('download');
+    await page.click('button:has-text("Download Report")');
+    const csvDownload = await csvDownloadPromise;
+    expect(csvDownload.suggestedFilename()).toContain('.csv');
+
+    await page.selectOption('select[aria-label="Export format"]', 'pdf');
+    const pdfDownloadPromise = page.waitForEvent('download');
+    await page.click('button:has-text("Download Report")');
+    const pdfDownload = await pdfDownloadPromise;
+    expect(pdfDownload.suggestedFilename()).toContain('.pdf');
   });
 });
