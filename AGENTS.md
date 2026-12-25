@@ -127,6 +127,7 @@ This project uses the BMAD Method. Use the matching agent for each type of work:
 - Fix failures and retest before marking tasks as complete.
 - Never report unverified tests as passed.
 - After committing and pushing to `developer`, use the BMAD QA skill (`bmad-qa-generate-e2e-tests`) to write a targeted live-website Playwright test case for the implemented feature in `frontend/tests/live-vercel.spec.ts`, run it headed against `https://thera-link-seven.vercel.app`, and report the test results in table format.
+- If the live-website tests pass, automatically proceed to implement the next story in sequence (unless a user decision is needed).
 
 ## Security and Safety
 

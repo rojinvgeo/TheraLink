@@ -49,6 +49,13 @@ import {
   getPartnerSupportTickets,
   createPartnerSupportTicket
 } from '../api/partners';
+import {
+  getUserInvoices,
+  downloadUserInvoice,
+  renewPartnerSubscription,
+  verifyPartnerPlatformPayment,
+  type InvoiceItem,
+} from '../api/invoices';
 import type {
   Candidate,
   CandidateRequest,
@@ -92,6 +99,12 @@ export default function PartnerDashboardPage(): ReactNode {
   const [supportError, setSupportError] = useState<string | null>(null);
   const [supportSuccess, setSupportSuccess] = useState<string | null>(null);
   const [isSubmittingSupport, setIsSubmittingSupport] = useState(false);
+  const [partnerInvoices, setPartnerInvoices] = useState<InvoiceItem[]>([]);
+  const [renewingSubscription, setRenewingSubscription] = useState(false);
+  const [renewalSuccess, setRenewalSuccess] = useState<string | null>(null);
+  const [renewalError, setRenewalError] = useState<string | null>(null);
+  const [partnerGstin, setPartnerGstin] = useState('');
+  const [partnerBillingAddress, setPartnerBillingAddress] = useState('');
 
   // Payout Request form state
   const [showPayoutModal, setShowPayoutModal] = useState(false);
@@ -150,6 +163,7 @@ export default function PartnerDashboardPage(): ReactNode {
         getPartnerSupportTickets().catch(() => [])
       ]);
       setOverview(overviewData);
+      getUserInvoices('partner').then(setPartnerInvoices).catch(() => {});
       setCandidates(candidatesData);
       setRequests(requestsData);
       setProfile(profileData);
@@ -1204,6 +1218,147 @@ export default function PartnerDashboardPage(): ReactNode {
                   </div>
                   <div className="text-xs text-slate-500 text-right">{overview.subscription.days_remaining} active days remaining in term.</div>
                 </div>
+
+                {/* Renewal & GST details */}
+                <div className="border-t border-slate-100 pt-5 space-y-4">
+                  {renewalSuccess && <Alert variant="success" title="Subscription Renewed" description={renewalSuccess} />}
+                  {renewalError && <Alert variant="error" title="Renewal Error" description={renewalError} />}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <Input
+                      label="Customer GSTIN (Optional)"
+                      placeholder="e.g. 29AABCU9603R1ZM"
+                      value={partnerGstin}
+                      onChange={(e) => setPartnerGstin(e.target.value)}
+                    />
+                    <Input
+                      label="Billing Address (Optional)"
+                      placeholder="Registered partner billing address"
+                      value={partnerBillingAddress}
+                      onChange={(e) => setPartnerBillingAddress(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <p className="text-xs text-slate-500">
+                      Renewing extends your expiry date by 3 years (₹2,500 + 18% GST).
+                    </p>
+                    <Button
+                      type="button"
+                      disabled={renewingSubscription}
+                      onClick={async () => {
+                        setRenewingSubscription(true);
+                        setRenewalError(null);
+                        setRenewalSuccess(null);
+                        try {
+                          const order = await renewPartnerSubscription();
+                          const RazorpayCtor = (
+                            window as unknown as {
+                              Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+                            }
+                          ).Razorpay;
+                          if (!order.test_mode && order.key_id && RazorpayCtor) {
+                            await new Promise<void>((resolve, reject) => {
+                              const rz = new RazorpayCtor({
+                                key: order.key_id,
+                                amount: order.amount_paise,
+                                currency: order.currency,
+                                name: 'TheraLink',
+                                description: order.description,
+                                order_id: order.order_id,
+                                handler: async (resp: {
+                                  razorpay_order_id: string;
+                                  razorpay_payment_id: string;
+                                  razorpay_signature: string;
+                                }) => {
+                                  try {
+                                    await verifyPartnerPlatformPayment({
+                                      ...resp,
+                                      billing_address: partnerBillingAddress,
+                                      customer_gstin: partnerGstin,
+                                    });
+                                    resolve();
+                                  } catch (err) {
+                                    reject(err);
+                                  }
+                                },
+                                modal: { ondismiss: () => reject(new Error('Payment cancelled.')) },
+                              });
+                              rz.open();
+                            });
+                          } else {
+                            await verifyPartnerPlatformPayment({
+                              razorpay_order_id: order.order_id,
+                              razorpay_payment_id: `pay_local_${Date.now()}`,
+                              razorpay_signature: 'local_test_sig',
+                              billing_address: partnerBillingAddress,
+                              customer_gstin: partnerGstin,
+                            });
+                          }
+                          const [refreshedOverview, refreshedInvoices] = await Promise.all([
+                            getPartnerDashboardOverview(),
+                            getUserInvoices('partner').catch(() => [] as InvoiceItem[]),
+                          ]);
+                          setOverview(refreshedOverview);
+                          setPartnerInvoices(refreshedInvoices);
+                          setRenewalSuccess('Partner subscription renewed and GST invoice generated.');
+                        } catch (err: unknown) {
+                          setRenewalError(
+                            err instanceof Error ? err.message : 'Unable to renew subscription.'
+                          );
+                        } finally {
+                          setRenewingSubscription(false);
+                        }
+                      }}
+                    >
+                      {renewingSubscription ? 'Renewing...' : 'Renew Subscription'}
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Invoice & Receipt History */}
+              <Card className="p-6 border border-slate-100 bg-white space-y-3">
+                <h4 className="font-display font-bold text-sm text-slate-900">Invoice &amp; Receipt History</h4>
+                {partnerInvoices.length === 0 ? (
+                  <p className="text-xs text-slate-500">No invoices generated yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {partnerInvoices.map((inv) => (
+                      <div
+                        key={inv.id}
+                        className="border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-semibold text-slate-900">{inv.invoice_number}</span>
+                            <span className="text-xs font-medium text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full">
+                              {inv.receipt_number}
+                            </span>
+                            {inv.customer_gstin && (
+                              <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
+                                GSTIN: {inv.customer_gstin}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-600 flex flex-wrap gap-3">
+                            <span>{inv.description}</span>
+                            <span>Subtotal: ₹{inv.subtotal}</span>
+                            <span>GST: ₹{inv.gst_amount}</span>
+                            <span>Total: ₹{inv.total_amount}</span>
+                          </div>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => downloadUserInvoice(inv.id, inv.invoice_number, 'partner')}
+                          className="flex items-center gap-1"
+                        >
+                          <Download size={14} />
+                          Download PDF
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </Card>
 
               {/* Invoicing notes */}

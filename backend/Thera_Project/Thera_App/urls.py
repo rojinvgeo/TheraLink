@@ -104,6 +104,9 @@ from .views import (
     PlatformCheckoutCreateView,
     PlatformPaymentVerifyView,
     PlatformPaymentListView,
+    UserInvoiceListView,
+    UserInvoiceDownloadView,
+    PartnerSubscriptionRenewView,
 )
 
 router = DefaultRouter()
@@ -213,6 +216,9 @@ urlpatterns = [
     path('payments/verify/', PlatformPaymentVerifyView.as_view(), name='platform-payment-verify'),
     path('payments/history/', PlatformPaymentListView.as_view(), name='platform-payment-history'),
     path('payments/webhook/', RazorpayWebhookView.as_view(), name='platform-payment-webhook'),
+    path('invoices/', UserInvoiceListView.as_view(), name='user-invoice-list'),
+    path('invoices/<uuid:pk>/download/', UserInvoiceDownloadView.as_view(), name='user-invoice-download'),
+    path('partner/subscription/renew/', PartnerSubscriptionRenewView.as_view(), name='partner-subscription-renew'),
     path('', include(router.urls)),
 ]
 

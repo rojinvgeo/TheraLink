@@ -1208,6 +1208,55 @@ class PlatformPayment(models.Model):
         return f"{self.payment_type} | {self.order_id} ({self.status})"
 
 
+class Invoice(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        'auth.User',
+        on_delete=models.CASCADE,
+        related_name='invoices',
+    )
+    platform_payment = models.OneToOneField(
+        PlatformPayment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoice',
+    )
+    centre_payment = models.OneToOneField(
+        CentrePayment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoice_record',
+    )
+    razorpay_payment = models.OneToOneField(
+        RazorpayPayment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoice',
+    )
+    invoice_number = models.CharField(max_length=50, unique=True)
+    receipt_number = models.CharField(max_length=50, unique=True)
+    customer_name = models.CharField(max_length=255)
+    customer_email = models.EmailField()
+    billing_address = models.TextField(blank=True, default='')
+    customer_gstin = models.CharField(max_length=20, blank=True, default='')
+    description = models.CharField(max_length=255)
+    subtotal = models.DecimalField(max_digits=10, decimal_places=2)
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('18.00'))
+    gst_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    issued_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-issued_at']
+
+    def __str__(self):
+        return f"{self.invoice_number} ({self.customer_email})"
+
+
 
 
 

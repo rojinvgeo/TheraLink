@@ -3756,6 +3756,130 @@ class PlatformPaymentsTestCase(APITestCase):
         self.assertEqual(payment.payment_id, 'pay_wh_1')
 
 
+class InvoicesAndRenewalsTestCase(APITestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import CentreProfile, PartnerProfile, PartnerSubscription, Vacancy
+
+        self.centre_user = User.objects.create_user(
+            username='inv-centre@theralink.in',
+            email='inv-centre@theralink.in',
+            password='StrongPassword123!',
+        )
+        self.centre = CentreProfile.objects.create(
+            user=self.centre_user,
+            centre_name='Lotus CDC',
+            contact_person='Kavya',
+            phone_number='9876511111',
+            location='Chennai',
+            address='Adyar, Chennai',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.vacancy = Vacancy.objects.create(
+            centre=self.centre,
+            title='Play Therapist',
+            slug='play-therapist-inv-test',
+            status='active',
+            approval_status='approved',
+            summary='Play therapy',
+        )
+
+        self.partner_user = User.objects.create_user(
+            username='inv-partner@theralink.in',
+            email='inv-partner@theralink.in',
+            password='StrongPassword123!',
+        )
+        self.partner = PartnerProfile.objects.create(
+            user=self.partner_user,
+            company_name='Bridge Partners',
+            phone_number='9876522222',
+            is_verified=True,
+            verification_status='verified',
+        )
+        self.initial_expiry = timezone.now() + timedelta(days=30)
+        self.partner_sub = PartnerSubscription.objects.create(
+            partner=self.partner,
+            is_active=True,
+            start_date=timezone.now() - timedelta(days=10),
+            expiry_date=self.initial_expiry,
+        )
+
+    def test_automatic_gst_invoice_and_pdf_download(self):
+        self.client.force_authenticate(user=self.centre_user)
+
+        with self.settings(RAZORPAY_KEY_ID='', RAZORPAY_KEY_SECRET=''):
+            checkout = self.client.post(
+                '/api/v1/payments/checkout/',
+                {'payment_type': 'featured_job', 'vacancy_id': str(self.vacancy.id)},
+                format='json',
+            )
+            self.assertEqual(checkout.status_code, status.HTTP_201_CREATED)
+            order_id = checkout.data['order_id']
+
+            verify = self.client.post(
+                '/api/v1/payments/verify/',
+                {
+                    'razorpay_order_id': order_id,
+                    'razorpay_payment_id': 'pay_local_inv_1',
+                    'razorpay_signature': 'sig',
+                    'customer_gstin': '29aabcu9603r1zm',
+                    'billing_address': '12 MG Road, Chennai',
+                },
+                format='json',
+            )
+        self.assertEqual(verify.status_code, status.HTTP_200_OK)
+        inv = verify.data['invoice']
+        self.assertTrue(inv['invoice_number'].startswith('TL-INV-'))
+        self.assertTrue(inv['receipt_number'].startswith('TL-RCPT-'))
+        self.assertEqual(inv['customer_gstin'], '29AABCU9603R1ZM')
+        self.assertEqual(inv['subtotal'], '999.00')
+        self.assertEqual(inv['gst_amount'], '179.82')
+        self.assertEqual(inv['total_amount'], '1178.82')
+
+        inv_list = self.client.get('/api/v1/invoices/')
+        self.assertEqual(inv_list.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(inv_list.data), 1)
+
+        pdf_resp = self.client.get(f"/api/v1/invoices/{inv['id']}/download/")
+        self.assertEqual(pdf_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(pdf_resp['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf_resp.content.startswith(b'%PDF-1.4'))
+
+        # Non-owner cannot download another user's invoice
+        self.client.force_authenticate(user=self.partner_user)
+        self.assertEqual(
+            self.client.get(f"/api/v1/invoices/{inv['id']}/download/").status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_partner_subscription_renewal_extends_expiry_and_creates_invoice(self):
+        from datetime import timedelta
+
+        self.client.force_authenticate(user=self.partner_user)
+        with self.settings(RAZORPAY_KEY_ID='', RAZORPAY_KEY_SECRET=''):
+            renew = self.client.post('/api/v1/partner/subscription/renew/', {}, format='json')
+            self.assertEqual(renew.status_code, status.HTTP_201_CREATED)
+            order_id = renew.data['order_id']
+
+            verify = self.client.post(
+                '/api/v1/payments/verify/',
+                {
+                    'razorpay_order_id': order_id,
+                    'razorpay_payment_id': 'pay_local_partner_renew',
+                    'razorpay_signature': 'sig',
+                },
+                format='json',
+            )
+        self.assertEqual(verify.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(verify.data['invoice'])
+
+        self.partner_sub.refresh_from_db()
+        expected_min = self.initial_expiry + timedelta(days=3 * 365 - 1)
+        self.assertGreater(self.partner_sub.expiry_date, expected_min)
+
+
 
 
 

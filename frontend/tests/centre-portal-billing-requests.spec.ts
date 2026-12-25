@@ -158,6 +158,39 @@ test.describe('Story 10.6: Centre Subscription, Invoices, Renewals & Recruitment
       await route.fulfill({ json: billingState });
     });
 
+    const invoicesState = [
+      {
+        id: 'inv-132-1',
+        invoice_number: 'TL-INV-2026-0001',
+        receipt_number: 'TL-RCPT-2026-0001',
+        customer_name: profileState.centre_name,
+        customer_email: profileState.email,
+        billing_address: 'Indiranagar, Bengaluru',
+        customer_gstin: '29AABCU9603R1ZM',
+        description: 'Annual Centre Hiring Plan',
+        subtotal: '4999.00',
+        gst_rate: '18.00',
+        gst_amount: '899.82',
+        total_amount: '5898.82',
+        issued_at: '2026-01-01T00:00:00Z',
+      },
+    ];
+
+    await page.route('**/api/v1/invoices/', async (route) => {
+      await route.fulfill({ json: invoicesState });
+    });
+
+    await page.route('**/api/v1/invoices/*/download/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/pdf',
+        headers: {
+          'Content-Disposition': 'attachment; filename="TL-INV-2026-0001.pdf"',
+        },
+        body: '%PDF-1.4\n%%EOF\n',
+      });
+    });
+
     await page.route('**/api/v1/centre/billing/renew/', async (route) => {
       await route.fulfill({
         status: 201,
@@ -319,5 +352,13 @@ test.describe('Story 10.6: Centre Subscription, Invoices, Renewals & Recruitment
     await page.getByRole('button', { name: /Boost Featured/ }).click();
     await expect(page.getByText('Featured boost activated for "Pediatric OT".')).toBeVisible();
     await expect(page.getByText('Featured', { exact: true })).toBeVisible();
+
+    // Story 13.2: GST Invoice & Receipt PDF download
+    await expect(page.getByText('TL-INV-2026-0001')).toBeVisible();
+    await expect(page.getByText('TL-RCPT-2026-0001')).toBeVisible();
+    const pdfDownloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download PDF' }).first().click();
+    const pdfDownload = await pdfDownloadPromise;
+    expect(pdfDownload.suggestedFilename()).toContain('TL-INV-2026-0001.pdf');
   });
 });

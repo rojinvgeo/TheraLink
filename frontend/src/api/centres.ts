@@ -645,6 +645,8 @@ export async function verifyCentrePayment(input: {
   razorpay_order_id: string;
   razorpay_payment_id: string;
   razorpay_signature?: string;
+  billing_address?: string;
+  customer_gstin?: string;
 }): Promise<{ subscription: CentreSubscriptionInfo; payment: CentrePaymentRecord }> {
   return apiRequest<{ subscription: CentreSubscriptionInfo; payment: CentrePaymentRecord }>(
     '/centre/billing/verify/',
@@ -756,6 +758,8 @@ export async function verifyPlatformPayment(input: {
   razorpay_order_id: string;
   razorpay_payment_id: string;
   razorpay_signature?: string;
+  billing_address?: string;
+  customer_gstin?: string;
 }): Promise<{ success: boolean; payment: PlatformPaymentRecord }> {
   return apiRequest<{ success: boolean; payment: PlatformPaymentRecord }>('/payments/verify/', {
     method: 'POST',

@@ -493,4 +493,115 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await expect(page.getByText('Recruitment service payment completed for "Senior ABA Therapist".')).toBeVisible();
     await expect(page.getByText('Service Paid')).toBeVisible();
   });
+
+  test('Story 13.2: Centre GST Invoices & Receipts PDF download renders on live site', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('theralink_centre_token', 'live-smoke-centre-token');
+      window.localStorage.setItem('theralink_centre_email', 'director@hopechildcentre.in');
+    });
+
+    await page.route('**/api/v1/centre/check-auth/', async (route) => {
+      await route.fulfill({
+        json: {
+          success: true,
+          is_verified: true,
+          centre: {
+            id: 206,
+            centre_id: 206,
+            email: 'director@hopechildcentre.in',
+            centre_name: 'Hope Child Development Centre',
+            contact_person: 'Dr. Rohan Mehta',
+            phone_number: '+91 9820011223',
+            location: 'Bengaluru',
+            logo_url: null,
+            verification_status: 'verified',
+            is_verified: true,
+          },
+        },
+      });
+    });
+
+    await page.route('**/api/v1/centre/profile/', async (route) => {
+      await route.fulfill({
+        json: {
+          id: 206,
+          email: 'director@hopechildcentre.in',
+          centre_name: 'Hope Child Development Centre',
+          contact_person: 'Dr. Rohan Mehta',
+          phone_number: '+91 9820011223',
+          location: 'Bengaluru',
+          address: 'Indiranagar, Bengaluru',
+          website: '',
+          description: '',
+          specialties: 'Speech Therapy',
+          logo_url: null,
+          logo_name: null,
+          verification_status: 'verified',
+          verification_notes: '',
+          is_verified: true,
+          verified_at: '2026-12-14T10:00:00Z',
+          created_at: '2026-12-14T09:00:00Z',
+          updated_at: '2026-12-14T10:00:00Z',
+        },
+      });
+    });
+
+    await page.route('**/api/v1/centre/vacancies/', async (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/centre/therapists/', async (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/centre/recruitment/tracking/', async (route) =>
+      route.fulfill({ json: { totals: { submitted: 0, shortlisted: 0, interview_scheduled: 0, selected: 0, offer_issued: 0, offer_accepted: 0, offer_declined: 0, joined: 0, not_selected: 0, total_applicants: 0 }, vacancies: [] } })
+    );
+    await page.route('**/api/v1/centre/recruitment/history/', async (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/centre/recruitment-requests/', async (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/centre/billing/', async (route) =>
+      route.fulfill({
+        json: {
+          subscription: { id: 1, plan_name: 'Annual Centre Hiring Plan', amount: '4999.00', is_active: true, start_date: '2026-01-01T00:00:00Z', expiry_date: '2027-01-01T00:00:00Z', days_remaining: 365, is_expired: false, renewal_reminder: false },
+          available_plans: [],
+          payments: [],
+        },
+      })
+    );
+
+    await page.route('**/api/v1/invoices/', async (route) => {
+      await route.fulfill({
+        json: [
+          {
+            id: 'inv-live-132',
+            invoice_number: 'TL-INV-2026-0009',
+            receipt_number: 'TL-RCPT-2026-0009',
+            customer_name: 'Hope Child Development Centre',
+            customer_email: 'director@hopechildcentre.in',
+            billing_address: 'Indiranagar, Bengaluru',
+            customer_gstin: '29AABCU9603R1ZM',
+            description: 'Annual Centre Hiring Plan',
+            subtotal: '4999.00',
+            gst_rate: '18.00',
+            gst_amount: '899.82',
+            total_amount: '5898.82',
+            issued_at: '2026-12-25T10:00:00Z',
+          },
+        ],
+      });
+    });
+
+    await page.route('**/api/v1/invoices/*/download/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/pdf',
+        headers: { 'Content-Disposition': 'attachment; filename="TL-INV-2026-0009.pdf"' },
+        body: '%PDF-1.4\n%%EOF\n',
+      });
+    });
+
+    await page.goto(`${LIVE_URL}/centre/dashboard`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('TL-INV-2026-0009')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('TL-RCPT-2026-0009')).toBeVisible();
+    await expect(page.getByText('GSTIN: 29AABCU9603R1ZM')).toBeVisible();
+
+    const pdfPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download PDF' }).first().click();
+    const pdfDownload = await pdfPromise;
+    expect(pdfDownload.suggestedFilename()).toContain('TL-INV-2026-0009.pdf');
+  });
 });

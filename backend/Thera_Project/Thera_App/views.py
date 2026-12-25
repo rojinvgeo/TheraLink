@@ -20,7 +20,7 @@ from .permissions import (
     IsSubscribedPartner, IsVerifiedTherapist, IsCentreUser, IsVerifiedCentre, IsSuperUser,
     get_admin_permissions, CanManageCMS, CanManageSupport, CanViewActivityLogs,
 )
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistOTP, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment, Invoice
 from .serializers import (
     InquirySerializer, VacancySerializer, InquiryAdminSerializer,
     PartnerRegisterSerializer, PartnerAdminSerializer, PartnerAdminVerifySerializer,
@@ -58,6 +58,7 @@ from .serializers import (
     AdminSupportTicketSerializer,
     AdminPartnerSupportTicketSerializer,
     PlatformPaymentSerializer,
+    InvoiceSerializer,
 )
 
 # 1. Public Inquiries Create View
@@ -2199,6 +2200,21 @@ class CentrePaymentVerifyView(APIView):
             update_fields=['plan_name', 'amount', 'is_active', 'start_date', 'expiry_date', 'updated_at']
         )
 
+        from .invoices import create_invoice_for_payment
+        invoice = create_invoice_for_payment(
+            user=request.user,
+            centre_payment=payment,
+            description=payment.plan_name,
+            subtotal=payment.amount,
+            gst_rate=payment.gst_rate,
+            gst_amount=payment.gst_amount,
+            total_amount=payment.total_amount,
+            customer_name=centre.centre_name,
+            customer_email=centre.user.email,
+            billing_address=(request.data.get('billing_address') or centre.address or '').strip(),
+            customer_gstin=(request.data.get('customer_gstin') or '').strip(),
+        )
+
         return Response(
             {
                 'subscription': CentreSubscriptionSerializer(subscription).data,
@@ -3163,12 +3179,13 @@ RECRUITMENT_SERVICE_BASE_AMOUNT = 2999
 PARTNER_SUBSCRIPTION_BASE_AMOUNT = 2500
 
 
-def _activate_platform_payment(payment, payment_id='', signature=''):
-    """Idempotently capture a PlatformPayment and activate the purchased feature."""
+def _activate_platform_payment(payment, payment_id='', signature='', billing_address='', customer_gstin=''):
+    """Idempotently capture a PlatformPayment, activate feature, and issue GST invoice."""
     from datetime import timedelta
+    from .invoices import create_invoice_for_payment
 
     if payment.status == 'captured':
-        return False
+        return None
 
     now = timezone.now()
     if payment_id:
@@ -3200,12 +3217,35 @@ def _activate_platform_payment(payment, payment_id='', signature=''):
         sub.save(update_fields=['plan_name', 'amount', 'is_active', 'start_date', 'expiry_date', 'updated_at'])
     elif payment.payment_type == 'partner_subscription' and payment.partner:
         sub, _ = PartnerSubscription.objects.get_or_create(partner=payment.partner)
+        base_start = sub.expiry_date if sub.is_active and sub.expiry_date and sub.expiry_date > now else now
+        if not sub.is_active or not sub.start_date:
+            sub.start_date = now
         sub.is_active = True
-        sub.start_date = now
-        sub.expiry_date = now + timedelta(days=3 * 365)
+        sub.expiry_date = base_start + timedelta(days=3 * 365)
         sub.save(update_fields=['is_active', 'start_date', 'expiry_date', 'updated_at'])
 
-    return True
+    customer_name = ''
+    resolved_address = (billing_address or '').strip()
+    if payment.centre:
+        customer_name = payment.centre.centre_name
+        if not resolved_address:
+            resolved_address = payment.centre.address or ''
+    elif payment.partner:
+        customer_name = payment.partner.company_name
+
+    return create_invoice_for_payment(
+        user=payment.user,
+        platform_payment=payment,
+        description=payment.description or payment.get_payment_type_display(),
+        subtotal=payment.amount,
+        gst_rate=payment.gst_rate,
+        gst_amount=payment.gst_amount,
+        total_amount=payment.total_amount,
+        customer_name=customer_name,
+        customer_email=payment.user.email or payment.user.username,
+        billing_address=resolved_address,
+        customer_gstin=customer_gstin,
+    )
 
 
 class PlatformCheckoutCreateView(APIView):
@@ -3353,10 +3393,17 @@ class PlatformPaymentVerifyView(APIView):
                 payment.save(update_fields=['status', 'updated_at'])
                 return Response({'detail': 'Payment signature verification failed.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        _activate_platform_payment(payment, payment_id=payment_id, signature=signature)
+        invoice = _activate_platform_payment(
+            payment,
+            payment_id=payment_id,
+            signature=signature,
+            billing_address=(request.data.get('billing_address') or '').strip(),
+            customer_gstin=(request.data.get('customer_gstin') or '').strip(),
+        )
         return Response({
             'success': True,
             'payment': PlatformPaymentSerializer(payment).data,
+            'invoice': InvoiceSerializer(invoice).data if invoice else None,
         }, status=status.HTTP_200_OK)
 
 
@@ -3366,6 +3413,95 @@ class PlatformPaymentListView(generics.ListAPIView):
 
     def get_queryset(self):
         return PlatformPayment.objects.filter(user=self.request.user).select_related('vacancy', 'recruitment_request')
+
+
+class UserInvoiceListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = InvoiceSerializer
+
+    def get_queryset(self):
+        return Invoice.objects.filter(user=self.request.user)
+
+
+class UserInvoiceDownloadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        from django.http import HttpResponse
+        from django.shortcuts import get_object_or_404
+        from .invoices import build_invoice_pdf
+
+        invoice = get_object_or_404(Invoice, pk=pk, user=request.user)
+        pdf_bytes = build_invoice_pdf(invoice)
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{invoice.invoice_number}.pdf"'
+        return response
+
+
+class PartnerSubscriptionRenewView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        import uuid as uuid_lib
+        from decimal import Decimal
+        from .payments import get_razorpay_client
+
+        partner = getattr(request.user, 'partner_profile', None)
+        if not partner:
+            return Response({'detail': 'Partner account required.'}, status=status.HTTP_403_FORBIDDEN)
+
+        base_amount = Decimal(PARTNER_SUBSCRIPTION_BASE_AMOUNT)
+        gst_rate = Decimal('18.00')
+        gst_amount = (base_amount * Decimal('0.18')).quantize(Decimal('0.01'))
+        total_amount = base_amount + gst_amount
+        paise_amount = int(total_amount * 100)
+
+        key_id = getattr(settings, 'RAZORPAY_KEY_ID', '') or ''
+        key_secret = getattr(settings, 'RAZORPAY_KEY_SECRET', '') or ''
+        order_id = None
+
+        if key_id and key_secret:
+            try:
+                client = get_razorpay_client()
+                order = client.order.create({
+                    'amount': paise_amount,
+                    'currency': 'INR',
+                    'payment_capture': 1,
+                    'notes': {'payment_type': 'partner_subscription', 'partner_id': str(partner.id)},
+                })
+                order_id = order.get('id')
+            except Exception:
+                order_id = None
+
+        if not order_id:
+            order_id = f"order_local_{uuid_lib.uuid4().hex[:14]}"
+
+        payment = PlatformPayment.objects.create(
+            user=request.user,
+            partner=partner,
+            payment_type='partner_subscription',
+            description='3-Year Partner Plan Renewal',
+            order_id=order_id,
+            amount=base_amount,
+            gst_rate=gst_rate,
+            gst_amount=gst_amount,
+            total_amount=total_amount,
+            status='created',
+        )
+
+        return Response({
+            'id': str(payment.id),
+            'order_id': order_id,
+            'payment_type': 'partner_subscription',
+            'description': payment.description,
+            'amount': str(base_amount),
+            'gst_amount': str(gst_amount),
+            'total_amount': str(total_amount),
+            'amount_paise': paise_amount,
+            'currency': 'INR',
+            'key_id': key_id,
+            'test_mode': order_id.startswith('order_local_'),
+        }, status=status.HTTP_201_CREATED)
 
 
 

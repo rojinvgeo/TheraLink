@@ -66,6 +66,11 @@ import {
   initiatePlatformCheckout,
   verifyPlatformPayment,
 } from '../api/centres';
+import {
+  getUserInvoices,
+  downloadUserInvoice,
+  type InvoiceItem,
+} from '../api/invoices';
 import type {
   CentreProfileData,
   CentreVerificationStatus,
@@ -229,6 +234,9 @@ export default function CentreDashboardPage(): ReactNode {
   const [billingSuccess, setBillingSuccess] = useState<string | null>(null);
   const [renewingPlan, setRenewingPlan] = useState<'annual' | 'quarterly' | null>(null);
   const [payingTargetId, setPayingTargetId] = useState<string | null>(null);
+  const [gstInvoices, setGstInvoices] = useState<InvoiceItem[]>([]);
+  const [billingAddressInput, setBillingAddressInput] = useState('');
+  const [customerGstinInput, setCustomerGstinInput] = useState('');
 
   const [recruitmentRequests, setRecruitmentRequests] = useState<CentreRecruitmentRequestItem[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
@@ -354,8 +362,14 @@ export default function CentreDashboardPage(): ReactNode {
     if (!profile) return;
     setBillingLoading(true);
     setBillingError(null);
-    getCentreBillingOverview()
-      .then((data) => setBillingOverview(data))
+    Promise.all([
+      getCentreBillingOverview(),
+      getUserInvoices('centre').catch(() => [] as InvoiceItem[]),
+    ])
+      .then(([data, invs]) => {
+        setBillingOverview(data);
+        setGstInvoices(invs);
+      })
       .catch(() => setBillingError('Unable to load billing and subscription details.'))
       .finally(() => setBillingLoading(false));
   }, [profile]);
@@ -384,7 +398,11 @@ export default function CentreDashboardPage(): ReactNode {
               razorpay_signature: string;
             }) => {
               try {
-                await verifyCentrePayment(resp);
+                await verifyCentrePayment({
+                  ...resp,
+                  billing_address: billingAddressInput,
+                  customer_gstin: customerGstinInput,
+                });
                 resolve();
               } catch (err) {
                 reject(err);
@@ -401,11 +419,17 @@ export default function CentreDashboardPage(): ReactNode {
           razorpay_order_id: order.order_id,
           razorpay_payment_id: `pay_local_${Date.now()}`,
           razorpay_signature: 'local_test_sig',
+          billing_address: billingAddressInput,
+          customer_gstin: customerGstinInput,
         });
       }
 
-      const refreshed = await getCentreBillingOverview();
+      const [refreshed, invs] = await Promise.all([
+        getCentreBillingOverview(),
+        getUserInvoices('centre').catch(() => [] as InvoiceItem[]),
+      ]);
       setBillingOverview(refreshed);
+      setGstInvoices(invs);
       setBillingSuccess(`Subscription activated: ${order.plan_name}.`);
     } catch (err: unknown) {
       setBillingError(err instanceof Error ? err.message : 'Unable to complete subscription renewal.');
@@ -450,7 +474,11 @@ export default function CentreDashboardPage(): ReactNode {
             razorpay_signature: string;
           }) => {
             try {
-              await verifyPlatformPayment(resp);
+              await verifyPlatformPayment({
+                ...resp,
+                billing_address: billingAddressInput,
+                customer_gstin: customerGstinInput,
+              });
               resolve();
             } catch (err) {
               reject(err);
@@ -467,8 +495,11 @@ export default function CentreDashboardPage(): ReactNode {
         razorpay_order_id: order.order_id,
         razorpay_payment_id: `pay_local_${Date.now()}`,
         razorpay_signature: 'local_test_sig',
+        billing_address: billingAddressInput,
+        customer_gstin: customerGstinInput,
       });
     }
+    getUserInvoices('centre').then(setGstInvoices).catch(() => {});
   };
 
   const handleBoostFeaturedVacancy = async (vacancy: Vacancy) => {
@@ -1717,6 +1748,21 @@ export default function CentreDashboardPage(): ReactNode {
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50/60 border border-slate-200 rounded-xl p-4">
+                    <Input
+                      label="Customer GSTIN (Optional)"
+                      placeholder="e.g. 29AABCU9603R1ZM"
+                      value={customerGstinInput}
+                      onChange={(e) => setCustomerGstinInput(e.target.value)}
+                    />
+                    <Input
+                      label="Billing Address (Optional)"
+                      placeholder="Registered centre billing address"
+                      value={billingAddressInput}
+                      onChange={(e) => setBillingAddressInput(e.target.value)}
+                    />
+                  </div>
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {billingOverview.available_plans.map((plan) => (
                       <div
@@ -1789,6 +1835,51 @@ export default function CentreDashboardPage(): ReactNode {
                                 Download Invoice
                               </Button>
                             )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <h3 className="text-sm font-semibold text-slate-800">GST Invoices &amp; Receipts (PDF)</h3>
+                    {gstInvoices.length === 0 ? (
+                      <div className="border border-dashed border-slate-200 rounded-xl p-4 text-center text-sm text-slate-600">
+                        No GST invoice PDFs generated yet.
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-2">
+                        {gstInvoices.map((inv) => (
+                          <div
+                            key={inv.id}
+                            className="border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-semibold text-slate-900">
+                                  {inv.invoice_number}
+                                </span>
+                                <Badge variant="teal">{inv.receipt_number}</Badge>
+                                {inv.customer_gstin && (
+                                  <Badge variant="blue">GSTIN: {inv.customer_gstin}</Badge>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                                <span>{inv.description}</span>
+                                <span>Subtotal: INR {inv.subtotal}</span>
+                                <span>GST: INR {inv.gst_amount}</span>
+                                <span>Total: INR {inv.total_amount}</span>
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              icon={<Download size={14} />}
+                              onClick={() => downloadUserInvoice(inv.id, inv.invoice_number, 'centre')}
+                            >
+                              Download PDF
+                            </Button>
                           </div>
                         ))}
                       </div>

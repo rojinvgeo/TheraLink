@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment
+from .models import Inquiry, Vacancy, PartnerProfile, PartnerSubscription, RazorpayPayment, Candidate, CandidateRequest, Testimonial, PartnerCentre, FAQ, BlogArticle, TherapistProfile, TherapistCertificate, SavedJob, JobApplication, JobAlertPreference, CentreProfile, CentreShortlist, Interview, CentreSubscription, CentrePayment, RecruitmentRequest, TherapistReferral, ReferralCommission, PayoutRequest, PartnerSupportTicket, InternalRecruiterProfile, AdminActivityLog, CommunicationLog, FollowUpReminder, Announcement, SupportTicket, PlatformPayment, Invoice
 
 class VacancySerializer(serializers.ModelSerializer):
     centre_name = serializers.SerializerMethodField()
@@ -1776,6 +1776,26 @@ class PlatformPaymentSerializer(serializers.ModelSerializer):
         ]
 
 
+class InvoiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Invoice
+        fields = [
+            'id',
+            'invoice_number',
+            'receipt_number',
+            'customer_name',
+            'customer_email',
+            'billing_address',
+            'customer_gstin',
+            'description',
+            'subtotal',
+            'gst_rate',
+            'gst_amount',
+            'total_amount',
+            'issued_at',
+        ]
+
+
 class AdminPartnerSupportTicketSerializer(serializers.ModelSerializer):
     partner_company = serializers.CharField(source='partner.company_name', read_only=True)
     partner_email = serializers.EmailField(source='partner.user.email', read_only=True)
@@ -1837,6 +1857,26 @@ class PlatformPaymentSerializer(serializers.ModelSerializer):
             'recruitment_role',
             'paid_at',
             'created_at',
+        ]
+
+
+class InvoiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Invoice
+        fields = [
+            'id',
+            'invoice_number',
+            'receipt_number',
+            'customer_name',
+            'customer_email',
+            'billing_address',
+            'customer_gstin',
+            'description',
+            'subtotal',
+            'gst_rate',
+            'gst_amount',
+            'total_amount',
+            'issued_at',
         ]
 
 
