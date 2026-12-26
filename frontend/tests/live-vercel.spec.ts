@@ -845,4 +845,33 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await page.getByRole('button', { name: /Request Hiring Support/i }).first().click();
     await expect(page).toHaveURL(/\/contact\?type=organization/);
   });
+
+  test('Families Page Brand-Arc redesign renders cleanly on live site', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${LIVE_URL}/for-families`, { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByText('For Families & Caregivers')).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByRole('heading', { name: /Therapist Search Support for Your Family/i })
+    ).toBeVisible();
+
+    await expect(page.getByText("Supporting Your Family's Placement Alignment")).toBeVisible();
+    await expect(page.getByText("Protecting Your Family's Sensitive Information First")).toBeVisible();
+
+    for (const title of ['Verified Credentials', 'Specialty Filtering', 'Coordinated Walkthrough']) {
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    }
+
+    await expect(
+      page.getByRole('heading', { name: /Looking for trusted therapist support\?/i })
+    ).toBeVisible();
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(hasOverflow).toBe(false);
+
+    await page.getByRole('button', { name: /Request Therapist Support/i }).first().click();
+    await expect(page).toHaveURL(/\/contact\?type=family/);
+  });
 });
