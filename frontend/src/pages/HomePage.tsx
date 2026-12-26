@@ -3,6 +3,9 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { SiteHeader } from '../components/layout/SiteHeader';
+import { BlurFade } from '../components/ui/BlurFade';
+import { NumberTicker } from '../components/ui/NumberTicker';
+import { BorderBeam } from '../components/ui/BorderBeam';
 import { getVacancies } from '../api/vacancies';
 import { getTestimonials, getPartnerCentres } from '../api/showcase';
 import type { Testimonial, PartnerCentre } from '../api/showcase';
@@ -71,9 +74,11 @@ export default function HomePage(): ReactNode {
               <span className="h-2.5 w-8 rounded-full bg-[#845EC2]" />
               <span className="h-2.5 w-8 rounded-full bg-[#F2543D]" />
             </div>
-            <h1 className="font-arc-display text-[40px] sm:text-[56px] leading-tight font-extrabold text-[#152238] text-balance">
-              One Connection. <span className="text-[#00658E]">Infinite Impact.</span>
-            </h1>
+            <BlurFade inView={false} delay={0.05}>
+              <h1 className="font-arc-display text-[40px] sm:text-[56px] leading-tight font-extrabold text-[#152238] text-balance">
+                One Connection. <span className="text-[#00658E]">Infinite Impact.</span>
+              </h1>
+            </BlurFade>
             <p className="text-[18px] leading-[28px] text-[#44474D] max-w-lg">
               TheraLink unites therapists, organizations, and families in one trusted talent ecosystem—built for lasting care and human transformation.
             </p>
@@ -149,6 +154,7 @@ export default function HomePage(): ReactNode {
                 to="/for-organizations"
                 className="group relative overflow-hidden rounded-3xl bg-[#152238] p-9 text-[#F8FAFC] flex flex-col justify-between min-h-[250px] hover:bg-[#0E1C31] transition-colors no-underline"
               >
+                <BorderBeam colorFrom="#1FA2DF" colorTo="#F5A623" duration={8} borderWidth={1.5} />
                 <svg className="pointer-events-none absolute -right-14 -top-14 h-56 w-56 opacity-15" viewBox="0 0 200 200" fill="none" aria-hidden="true">
                   <circle cx="100" cy="100" r="90" stroke="#1FA2DF" strokeWidth="2" />
                   <circle cx="100" cy="100" r="64" stroke="#1FA2DF" strokeWidth="2" />
@@ -222,7 +228,7 @@ export default function HomePage(): ReactNode {
                 <div>
                   <span className="font-arc-label text-xs font-bold text-[#573093]">03 · TALENT POOL</span>
                   <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238] mt-1">
-                    1,400+ Vetted Clinicians
+                    <NumberTicker value={1400} startValue={1100} suffix="+" /> Vetted Clinicians
                   </h3>
                   <p className="text-[14px] leading-[22px] text-[#44474D] mt-1.5">
                     Active speech, physical, occupational, and behavioral therapists across 42 states.
@@ -285,7 +291,7 @@ export default function HomePage(): ReactNode {
               </h2>
             </div>
             <Link to="/for-therapists" className="font-arc-label text-[15px] leading-[20px] font-semibold text-[#00658E] hover:text-[#152238]">
-              Explore All 1,400+ →
+              Explore All <NumberTicker value={1400} startValue={1100} suffix="+" /> →
             </Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -368,7 +374,8 @@ export default function HomePage(): ReactNode {
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
           className="mx-auto max-w-7xl px-6 lg:px-10 pb-20"
         >
-          <div className="bg-[#FAF7F2] border border-[#D8DCE3] rounded-2xl p-8 md:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+          <div className="relative bg-[#FAF7F2] border border-[#D8DCE3] rounded-2xl p-8 md:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+            <BorderBeam colorFrom="#845EC2" colorTo="#1FA2DF" duration={10} borderWidth={1.5} />
             <div className="flex flex-col gap-4 max-w-2xl text-left">
               <span className="w-fit bg-[#E5F3FF] text-[#00658E] border border-[#1FA2DF]/30 rounded-full px-3 py-1 font-arc-label text-[12px] leading-[16px] tracking-[0.5px] font-semibold uppercase">
                 Partnership Program
