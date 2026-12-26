@@ -713,7 +713,10 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     expect(res?.status()).toBeLessThan(400);
 
     await expect(page.getByRole('heading', { name: /One Connection\.\s*Infinite Impact\./i })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('heading', { name: 'B2B HIRING', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Five pillars built for care and connection.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'For Healthcare Organizations' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'For Families & Individuals' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '1,400+ Vetted Clinicians' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Clinicians ready to connect' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Become a TheraLink Recruitment Partner' })).toBeVisible();
 
