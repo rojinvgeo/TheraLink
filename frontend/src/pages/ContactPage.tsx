@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Alert } from '../components/ui';
 import { createInquiry } from '../api/inquiries';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 
 const FOCUS_PRESETS = [
   {
@@ -225,7 +225,12 @@ export default function ContactPage(): ReactNode {
   return (
     <div className="py-4 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
       {/* LEFT 4-COL: CREAM SIDEBAR WITH OFFICE & VERTICAL TIMELINE */}
-      <aside className="lg:col-span-4 rounded-3xl bg-[#FAF7F2] border border-[#D8DCE3] p-7 sm:p-8 space-y-8">
+      <motion.aside
+        initial={{ opacity: 0, x: -18 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.45, ease: 'easeOut' }}
+        className="lg:col-span-4 rounded-3xl bg-[#FAF7F2] border border-[#D8DCE3] p-7 sm:p-8 space-y-8"
+      >
         <div>
           <div className="flex items-center gap-1.5 mb-4" aria-hidden="true">
             <span className="h-1 w-5 rounded-full bg-[#1FA2DF]" />
@@ -250,35 +255,52 @@ export default function ContactPage(): ReactNode {
             Placement Timelines
           </p>
           <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1FA2DF] text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold">
-                1
-              </span>
-              <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
-                <strong className="text-[#152238]">Submit Details:</strong> Logged securely with our coordination desk.
-              </p>
-            </div>
-            <div className="flex items-start gap-3">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F5A623] text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold">
-                2
-              </span>
-              <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
-                <strong className="text-[#152238]">Network Match:</strong> Reviewed within 1–2 business days.
-              </p>
-            </div>
-            <div className="flex items-start gap-3">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#14B8A6] text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold">
-                3
-              </span>
-              <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
-                <strong className="text-[#152238]">Direct Follow-up:</strong> Via your preferred email or phone.
-              </p>
-            </div>
+            {[
+              {
+                num: '1',
+                bg: 'bg-[#1FA2DF]',
+                title: 'Submit Details:',
+                text: 'Logged securely with our coordination desk.',
+              },
+              {
+                num: '2',
+                bg: 'bg-[#F5A623]',
+                title: 'Network Match:',
+                text: 'Reviewed within 1–2 business days.',
+              },
+              {
+                num: '3',
+                bg: 'bg-[#14B8A6]',
+                title: 'Direct Follow-up:',
+                text: 'Via your preferred email or phone.',
+              },
+            ].map((step, idx) => (
+              <motion.div
+                key={step.num}
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.35, delay: 0.15 + idx * 0.08 }}
+                className="flex items-start gap-3"
+              >
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${step.bg} text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold`}
+                >
+                  {step.num}
+                </span>
+                <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
+                  <strong className="text-[#152238]">{step.title}</strong> {step.text}
+                </p>
+              </motion.div>
+            ))}
           </div>
         </div>
 
         {/* Office Summary */}
-        <div className="rounded-2xl bg-white border border-[#D8DCE3] p-5 text-xs">
+        <motion.div
+          whileHover={{ y: -3 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="rounded-2xl bg-white border border-[#D8DCE3] p-5 text-xs transition-shadow hover:shadow-sm"
+        >
           <p className="font-['Urbanist'] text-base font-extrabold text-[#152238] mb-3">
             TheraLink Office
           </p>
@@ -298,14 +320,14 @@ export default function ContactPage(): ReactNode {
               +1 (800) 555-0182 · Mon–Fri, 9–5 EST
             </p>
           </div>
-        </div>
-      </aside>
+        </motion.div>
+      </motion.aside>
 
       {/* RIGHT 8-COL: INQUIRY FORM + INTERACTIVE FOCUS PRESETS */}
       <motion.div
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
+        transition={{ duration: 0.45, delay: 0.08, ease: 'easeOut' }}
         className="lg:col-span-8 rounded-3xl border border-[#D8DCE3] bg-white p-7 sm:p-10 shadow-sm"
       >
         <div className="pb-6 mb-6 border-b border-[#D8DCE3]">
@@ -314,9 +336,12 @@ export default function ContactPage(): ReactNode {
           </p>
           <div className="flex flex-wrap gap-2">
             {FOCUS_PRESETS.map((preset) => (
-              <button
+              <motion.button
                 key={preset.label}
                 type="button"
+                whileHover={{ scale: 1.04, y: -1 }}
+                whileTap={{ scale: 0.97 }}
+                transition={{ duration: 0.15 }}
                 onClick={() => {
                   setInquiryType(preset.category);
                   setTherapistTypeNeeded(preset.discipline);
@@ -326,7 +351,7 @@ export default function ContactPage(): ReactNode {
                 className={`rounded-full px-4 py-1.5 font-['Plus_Jakarta_Sans'] text-xs font-semibold transition-colors cursor-pointer border-0 ${preset.pillClass}`}
               >
                 {preset.label}
-              </button>
+              </motion.button>
             ))}
           </div>
         </div>
@@ -411,42 +436,67 @@ export default function ContactPage(): ReactNode {
           </div>
 
           {/* Adaptive Instructions */}
-          {inquiryType === 'family' && (
-            <Alert
-              variant="warning"
-              title="Family Privacy Guidance"
-              icon={<Info size={18} />}
-              description="To safeguard personal data, do not write clinical diagnoses or policy ID numbers in the message. A coordinator will call you to discuss specific client care parameters."
-            />
-          )}
+          <AnimatePresence mode="wait">
+            {inquiryType === 'family' && (
+              <motion.div
+                key="family-alert"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+              >
+                <Alert
+                  variant="warning"
+                  title="Family Privacy Guidance"
+                  icon={<Info size={18} />}
+                  description="To safeguard personal data, do not write clinical diagnoses or policy ID numbers in the message. A coordinator will call you to discuss specific client care parameters."
+                />
+              </motion.div>
+            )}
 
-          {inquiryType === 'organization' && (
-            <Alert
-              variant="info"
-              title="Clinic Placement Info"
-              icon={<Info size={18} />}
-              description="Please share specific details such as hours needed, caseload specialties, and school district/site location details in the message box."
-            />
-          )}
-
-          {inquiryType === 'therapist' && (
-            <div className="flex flex-col gap-4">
-              {vacancyParam && (
+            {inquiryType === 'organization' && (
+              <motion.div
+                key="org-alert"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+              >
                 <Alert
                   variant="info"
-                  title={`Responding to Vacancy: ${getVacancyDisplayName(vacancyParam)}`}
-                  icon={<Briefcase size={18} />}
-                  description="Your inquiry will be flagged with this active opportunity context. A placement coordinator will review your credentials for this role."
+                  title="Clinic Placement Info"
+                  icon={<Info size={18} />}
+                  description="Please share specific details such as hours needed, caseload specialties, and school district/site location details in the message box."
                 />
-              )}
-              <Alert
-                variant="info"
-                title="Talent Pool Onboarding Notice"
-                icon={<Info size={18} />}
-                description="Credential verification (checking licenses and reference logs) is required before we can present matching assignments."
-              />
-            </div>
-          )}
+              </motion.div>
+            )}
+
+            {inquiryType === 'therapist' && (
+              <motion.div
+                key="therapist-alert"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="flex flex-col gap-4"
+              >
+                {vacancyParam && (
+                  <Alert
+                    variant="info"
+                    title={`Responding to Vacancy: ${getVacancyDisplayName(vacancyParam)}`}
+                    icon={<Briefcase size={18} />}
+                    description="Your inquiry will be flagged with this active opportunity context. A placement coordinator will review your credentials for this role."
+                  />
+                )}
+                <Alert
+                  variant="info"
+                  title="Talent Pool Onboarding Notice"
+                  icon={<Info size={18} />}
+                  description="Credential verification (checking licenses and reference logs) is required before we can present matching assignments."
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Conditional B2B Organization Name */}
           {inquiryType === 'organization' && (
@@ -637,14 +687,17 @@ export default function ContactPage(): ReactNode {
           </label>
 
           {/* Submit */}
-          <button
+          <motion.button
             type="submit"
             disabled={isSubmitting}
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.99 }}
+            transition={{ duration: 0.15 }}
             className="w-full rounded-full bg-[#152238] hover:bg-[#0E1C31] disabled:opacity-60 px-6 py-4 font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#F8FAFC] flex items-center justify-center gap-2 transition-colors cursor-pointer border-0"
           >
             <span>{isSubmitting ? 'Sending Request...' : 'Submit Inquiry'}</span>
             <Send size={16} aria-hidden="true" />
-          </button>
+          </motion.button>
         </form>
       </motion.div>
     </div>
