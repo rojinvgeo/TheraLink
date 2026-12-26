@@ -993,4 +993,26 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     );
     expect(hasOverflow).toBe(false);
   });
+
+  test('Contact Page Brand-Arc redesign renders cream sidebar and presets cleanly on live site', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${LIVE_URL}/contact`, { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByRole('heading', { name: /Start an\s*Inquiry/i })).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(page.getByText('Placement Timelines')).toBeVisible();
+    await expect(page.getByText('TheraLink Office')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Speech Therapy' }).click();
+    await expect(page.locator('#inquiryType')).toHaveValue('family');
+    await expect(page.locator('#therapistTypeNeeded')).toHaveValue('SLP');
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(hasOverflow).toBe(false);
+  });
 });
