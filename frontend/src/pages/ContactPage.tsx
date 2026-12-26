@@ -282,11 +282,11 @@ export default function ContactPage(): ReactNode {
           <p className="font-['Urbanist'] text-base font-extrabold text-[#152238] mb-3">
             TheraLink Office
           </p>
-          <div className="space-y-2.5">
-            <p className="font-['Mulish'] text-[#44474D] m-0">
+          <div className="flex flex-col gap-3">
+            <p className="font-['Mulish'] text-[#44474D] leading-relaxed">
               100 Health Science Parkway, Suite 400, Boston, MA 02110
             </p>
-            <p className="m-0">
+            <p>
               <a
                 href="mailto:coordinator@theralink-recruitment.com"
                 className="text-[#00658E] font-semibold hover:underline"
@@ -294,7 +294,7 @@ export default function ContactPage(): ReactNode {
                 coordinator@theralink-recruitment.com
               </a>
             </p>
-            <p className="font-['Mulish'] text-[#152238] font-semibold m-0">
+            <p className="font-['Mulish'] text-[#152238] font-semibold">
               +1 (800) 555-0182 · Mon–Fri, 9–5 EST
             </p>
           </div>
