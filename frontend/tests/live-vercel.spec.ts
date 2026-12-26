@@ -967,4 +967,30 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     );
     expect(hasOverflow).toBe(false);
   });
+
+  test('About Page Brand-Arc redesign renders cleanly with interactive Trust Philosophy tabs on live site', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${LIVE_URL}/about`, { waitUntil: 'domcontentloaded' });
+
+    await expect(
+      page.getByRole('heading', { name: /Connecting Clinical Talent with\s*Need/i })
+    ).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Our Vision' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Our Mission' })).toBeVisible();
+
+    await page.getByRole('tab', { name: /Clear Placements Matching/i }).click();
+    await expect(
+      page.getByRole('tabpanel').getByRole('heading', { name: 'Clear Placements Matching' })
+    ).toBeVisible();
+
+    await expect(page.getByRole('heading', { name: 'How It Works' })).toBeVisible();
+    await expect(page.getByText('Clinical Service Boundary Disclaimer')).toBeVisible();
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(hasOverflow).toBe(false);
+  });
 });
