@@ -8,7 +8,7 @@ import {
   Send,
   Briefcase,
 } from 'lucide-react';
-import { Input, Select, Alert } from '../components/ui';
+import { Alert } from '../components/ui';
 import { createInquiry } from '../api/inquiries';
 import { motion } from 'framer-motion';
 
@@ -42,6 +42,9 @@ const FOCUS_PRESETS = [
     pillClass: 'bg-[#FFEBE8] text-[#152238] hover:bg-[#F2543D] hover:text-white',
   },
 ];
+
+const BASE_FIELD_CLASS =
+  'w-full rounded-xl border bg-white px-4 py-3 font-[\'Mulish\'] text-sm text-[#152238] placeholder:text-[#44474D]/60 focus:border-[#00658E] focus:ring-2 focus:ring-[#00658E]/20 focus:outline-none transition-colors';
 
 export default function ContactPage(): ReactNode {
   const [searchParams] = useSearchParams();
@@ -299,7 +302,7 @@ export default function ContactPage(): ReactNode {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="lg:col-span-8 rounded-3xl border border-[#D8DCE3] bg-white p-7 sm:p-10 shadow-xs"
+        className="lg:col-span-8 rounded-3xl border border-[#D8DCE3] bg-white p-7 sm:p-10 shadow-sm"
       >
         <div className="pb-6 mb-6 border-b border-[#D8DCE3]">
           <p className="font-['Plus_Jakarta_Sans'] text-xs font-bold uppercase tracking-wider text-[#00658E] mb-3 m-0">
@@ -324,7 +327,7 @@ export default function ContactPage(): ReactNode {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <form onSubmit={handleSubmit} className="space-y-5">
           {/* Screen Reader Announcements */}
           <div aria-live="polite" className="sr-only">
             {srAnnouncement}
@@ -359,43 +362,47 @@ export default function ContactPage(): ReactNode {
 
           {/* Category + Full Name */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="flex flex-col gap-2 [&_.form-group]:mb-0">
+            <div>
               <label
                 htmlFor="inquiryType"
-                className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238]"
+                className="block font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238] mb-2"
               >
                 I am contacting as:
               </label>
-              <Select
+              <select
                 id="inquiryType"
                 value={inquiryType}
                 onChange={(e) => {
                   setInquiryType(e.target.value);
                   setErrors({});
                 }}
-                options={[
-                  { value: 'organization', label: 'Healthcare Organization / Clinic / Provider' },
-                  { value: 'family', label: 'Family / Caregiver / Individual Client' },
-                  { value: 'therapist', label: 'Qualified Therapist (Joining Talent Pool)' },
-                  { value: 'other', label: 'Other General Inquiry' },
-                ]}
-              />
+                className={`${BASE_FIELD_CLASS} border-[#D8DCE3]`}
+              >
+                <option value="organization">Healthcare Organization / Clinic / Provider</option>
+                <option value="family">Family / Caregiver / Individual Client</option>
+                <option value="therapist">Qualified Therapist (Joining Talent Pool)</option>
+                <option value="other">Other General Inquiry</option>
+              </select>
             </div>
 
-            <div className="flex flex-col gap-2 [&_.form-group]:mb-0">
+            <div>
               <label
                 htmlFor="name"
-                className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238]"
+                className="block font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238] mb-2"
               >
                 Full Name:
               </label>
-              <Input
+              <input
                 id="name"
+                type="text"
                 placeholder="Enter your name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                error={errors.name}
+                className={`${BASE_FIELD_CLASS} ${errors.name ? 'border-[#EF4444]' : 'border-[#D8DCE3]'}`}
               />
+              {errors.name && (
+                <span className="block mt-1 text-xs text-[#EF4444] font-medium">{errors.name}</span>
+              )}
             </div>
           </div>
 
@@ -439,27 +446,31 @@ export default function ContactPage(): ReactNode {
 
           {/* Conditional B2B Organization Name */}
           {inquiryType === 'organization' && (
-            <div className="flex flex-col gap-2 [&_.form-group]:mb-0">
+            <div>
               <label
                 htmlFor="orgName"
-                className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238]"
+                className="block font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238] mb-2"
               >
                 Organization / Clinic Name:
               </label>
-              <Input
+              <input
                 id="orgName"
+                type="text"
                 placeholder="e.g. Valley Rehab Clinic"
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
-                error={errors.orgName}
+                className={`${BASE_FIELD_CLASS} ${errors.orgName ? 'border-[#EF4444]' : 'border-[#D8DCE3]'}`}
               />
+              {errors.orgName && (
+                <span className="block mt-1 text-xs text-[#EF4444] font-medium">{errors.orgName}</span>
+              )}
             </div>
           )}
 
           {/* Email & Phone */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="flex flex-col gap-2 [&_.form-group]:mb-0">
-              <div className="flex items-center justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-2">
                 <label
                   htmlFor="email"
                   className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238]"
@@ -468,18 +479,25 @@ export default function ContactPage(): ReactNode {
                 </label>
                 <span className="text-xs text-[#44474D]">* Provide either</span>
               </div>
-              <Input
+              <input
                 id="email"
                 type="email"
                 placeholder="name@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                error={errors.emailFormat || errors.contact}
+                className={`${BASE_FIELD_CLASS} ${
+                  errors.emailFormat || errors.contact ? 'border-[#EF4444]' : 'border-[#D8DCE3]'
+                }`}
               />
+              {(errors.emailFormat || errors.contact) && (
+                <span className="block mt-1 text-xs text-[#EF4444] font-medium">
+                  {errors.emailFormat || errors.contact}
+                </span>
+              )}
             </div>
 
-            <div className="flex flex-col gap-2 [&_.form-group]:mb-0">
-              <div className="flex items-center justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-2">
                 <label
                   htmlFor="phone"
                   className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238]"
@@ -488,83 +506,85 @@ export default function ContactPage(): ReactNode {
                 </label>
                 <span className="text-xs text-[#44474D]">* Provide either</span>
               </div>
-              <Input
+              <input
                 id="phone"
                 type="tel"
                 placeholder="e.g. (555) 019-2834"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                error={errors.contact ? ' ' : undefined}
+                className={`${BASE_FIELD_CLASS} ${errors.contact ? 'border-[#EF4444]' : 'border-[#D8DCE3]'}`}
               />
             </div>
           </div>
 
           {/* Location & Preferred Contact */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="flex flex-col gap-2 [&_.form-group]:mb-0">
+            <div>
               <label
                 htmlFor="location"
-                className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238]"
+                className="block font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238] mb-2"
               >
                 Location (City, State):
               </label>
-              <Input
+              <input
                 id="location"
+                type="text"
                 placeholder="e.g. Boston, MA"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
+                className={`${BASE_FIELD_CLASS} border-[#D8DCE3]`}
               />
             </div>
 
-            <div className="flex flex-col gap-2 [&_.form-group]:mb-0">
+            <div>
               <label
                 htmlFor="preferredContact"
-                className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238]"
+                className="block font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238] mb-2"
               >
                 Preferred Contact:
               </label>
-              <Select
+              <select
                 id="preferredContact"
                 value={preferredContact}
                 onChange={(e) => setPreferredContact(e.target.value)}
-                options={[
-                  { value: 'email', label: 'Email Correspondence' },
-                  { value: 'phone', label: 'Phone Call / Callback' },
-                ]}
-              />
+                className={`${BASE_FIELD_CLASS} border-[#D8DCE3]`}
+              >
+                <option value="email">Email Correspondence</option>
+                <option value="phone">Phone Call / Callback</option>
+              </select>
             </div>
           </div>
 
           {/* Conditional Therapist Discipline */}
           {(inquiryType === 'organization' || inquiryType === 'family') && (
-            <div className="flex flex-col gap-2 [&_.form-group]:mb-0">
+            <div>
               <label
                 htmlFor="therapistTypeNeeded"
-                className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238]"
+                className="block font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238] mb-2"
               >
                 Therapy Discipline Needed:
               </label>
-              <Select
+              <select
                 id="therapistTypeNeeded"
                 value={therapistTypeNeeded}
                 onChange={(e) => setTherapistTypeNeeded(e.target.value)}
-                options={[
-                  { value: '', label: 'Select discipline (Optional)' },
-                  { value: 'OT', label: 'Occupational Therapy (OT)' },
-                  { value: 'PT', label: 'Physical Therapy (PT)' },
-                  { value: 'SLP', label: 'Speech-Language Pathology (SLP)' },
-                  { value: 'behavioral', label: 'Behavioral / ABA Therapy' },
-                  { value: 'other', label: 'Other Specialty' },
-                ]}
-              />
+                className={`${BASE_FIELD_CLASS} border-[#D8DCE3]`}
+              >
+                <option value="">Select discipline (Optional)</option>
+                <option value="OT">Occupational Therapy (OT)</option>
+                <option value="PT">Physical Therapy (PT)</option>
+                <option value="SLP">Speech-Language Pathology (SLP)</option>
+                <option value="behavioral">Behavioral / ABA Therapy</option>
+                <option value="other">Other Specialty</option>
+              </select>
             </div>
           )}
 
           {/* Message Box */}
-          <div className="flex flex-col gap-2">
+          <div>
             <label
               htmlFor="message"
-              className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238]"
+              className="block font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#152238] mb-2"
             >
               Inquiry Details &amp; Needs:
             </label>
@@ -580,16 +600,18 @@ export default function ContactPage(): ReactNode {
               }
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className={`w-full rounded-xl border px-4 py-3 font-['Mulish'] text-sm text-[#152238] placeholder:text-[#94A3B8] focus:outline-2 focus:outline-[#00658E] resize-y ${
+              className={`${BASE_FIELD_CLASS} resize-y ${
                 errors.message ? 'border-[#F5A623]' : 'border-[#D8DCE3]'
               }`}
             />
-            <div className="flex items-center justify-between text-xs text-[#44474D]">
+            <div className="flex items-center justify-between mt-1.5 text-xs text-[#44474D]">
               <span>* Keep diagnostic details confidential</span>
               <span>{message.length} characters</span>
             </div>
             {errors.message && (
-              <span className="text-xs text-[#B45309] font-semibold">{errors.message}</span>
+              <span className="block mt-1 text-xs text-[#B45309] font-semibold">
+                {errors.message}
+              </span>
             )}
           </div>
 
