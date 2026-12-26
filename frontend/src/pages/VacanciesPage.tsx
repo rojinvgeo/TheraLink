@@ -115,41 +115,42 @@ export default function VacanciesPage(): ReactNode {
   return (
     <div className="flex flex-col gap-10 pb-8">
       {/* HEADER SECTION */}
-      <section className="pt-4">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="flex items-center gap-1.5 mb-4" aria-hidden="true">
-              <span className="h-1 w-5 rounded-full bg-[#1FA2DF]" />
-              <span className="h-1 w-5 rounded-full bg-[#F5A623]" />
-              <span className="h-1 w-5 rounded-full bg-[#845EC2]" />
-              <span className="h-1 w-5 rounded-full bg-[#F2543D]" />
-            </div>
-            <span className="font-['Plus_Jakarta_Sans'] text-xs font-semibold uppercase tracking-wider text-[#00658E]">
-              Opportunities
-            </span>
-            <h1 className="font-['Urbanist'] text-4xl sm:text-5xl leading-tight font-extrabold text-[#152238] mt-2 text-balance m-0">
-              Active <span className="text-[#00658E]">Placements &amp; Openings</span>
-            </h1>
-            <p className="font-['Mulish'] text-base sm:text-lg text-[#44474D] mt-3 leading-relaxed text-pretty m-0">
-              Explore current staffing vacancies within our school district, clinical facility, and in-home therapist network. Find your next rewarding assignment.
-            </p>
-          </div>
-          {!isLoading && hasAnyVacancies && (
-            <div className="flex items-center gap-3 shrink-0">
-              <span className="rounded-full bg-[#E5F3FF] px-4 py-2 font-['Plus_Jakarta_Sans'] text-xs font-bold uppercase tracking-wider text-[#00658E]">
-                {vacancies.length} {vacancies.length === 1 ? 'Open Role' : 'Open Roles'}
+      <section className="relative left-1/2 -translate-x-1/2 w-screen -mt-8 bg-[#FAF7F2] border-b border-[#D8DCE3] py-10 lg:py-12">
+        <div className="mx-auto max-w-[1200px] px-6">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-2xl">
+              <div className="flex items-center gap-1.5 mb-4" aria-hidden="true">
+                <span className="h-1 w-5 rounded-full bg-[#1FA2DF]" />
+                <span className="h-1 w-5 rounded-full bg-[#F5A623]" />
+                <span className="h-1 w-5 rounded-full bg-[#845EC2]" />
+                <span className="h-1 w-5 rounded-full bg-[#F2543D]" />
+              </div>
+              <span className="font-['Plus_Jakarta_Sans'] text-xs font-semibold uppercase tracking-wider text-[#00658E]">
+                Opportunities
               </span>
+              <h1 className="font-['Urbanist'] text-4xl sm:text-5xl leading-tight font-extrabold text-[#152238] mt-2 text-balance m-0">
+                Active <span className="text-[#00658E]">Placements &amp; Openings</span>
+              </h1>
+              <p className="font-['Mulish'] text-base sm:text-lg text-[#44474D] mt-3 leading-relaxed text-pretty m-0">
+                Explore current staffing vacancies within our school district, clinical facility, and in-home therapist network. Find your next rewarding assignment.
+              </p>
             </div>
-          )}
-        </div>
+            {!isLoading && hasAnyVacancies && (
+              <div className="flex items-center gap-3 shrink-0">
+                <span className="rounded-full bg-[#E5F3FF] px-4 py-2 font-['Plus_Jakarta_Sans'] text-xs font-bold uppercase tracking-wider text-[#00658E]">
+                  {vacancies.length} {vacancies.length === 1 ? 'Open Role' : 'Open Roles'}
+                </span>
+              </div>
+            )}
+          </div>
 
-        {/* BRAND-ARC SEARCH & FILTER BAR */}
-        {!isLoading && hasAnyVacancies && (
-          <div
-            aria-label="Search and filter vacancies"
-            role="region"
-            className="mt-8 rounded-2xl bg-[#FAF7F2] border border-[#D8DCE3] p-5"
-          >
+          {/* BRAND-ARC SEARCH & FILTER BAR */}
+          {!isLoading && hasAnyVacancies && (
+            <div
+              aria-label="Search and filter vacancies"
+              role="region"
+              className="mt-8 rounded-2xl bg-white border border-[#D8DCE3] p-5"
+            >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
               <div className="[&_.form-group]:mb-0 [&_.form-label]:text-xs [&_.form-label]:font-bold [&_.form-label]:uppercase [&_.form-label]:tracking-wider [&_.form-label]:text-[#152238] [&_.form-input]:rounded-xl [&_.form-input]:border-[#D8DCE3] [&_.form-input]:bg-white">
                 <Input
@@ -220,6 +221,7 @@ export default function VacanciesPage(): ReactNode {
             )}
           </div>
         )}
+        </div>
       </section>
 
       {/* DYNAMIC CONTENT CONTAINER */}

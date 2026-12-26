@@ -1,35 +1,33 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Inbox, ArrowRight } from 'lucide-react';
-import { Card, Button } from '../../components/ui';
 
 export function VacanciesEmptyState(): ReactNode {
   const navigate = useNavigate();
 
   return (
-    <Card className="flex flex-col items-center text-center p-12 max-w-2xl mx-auto border border-dashed border-slate-200 bg-slate-50/50 rounded-2xl shadow-xs">
-      <div className="text-slate-400 bg-slate-150/50 w-16 h-16 rounded-full flex items-center justify-center mb-6">
-        <Inbox size={32} />
+    <div className="flex flex-col items-center text-center p-10 sm:p-12 max-w-2xl mx-auto border border-[#D8DCE3] bg-[#FAF7F2] rounded-3xl">
+      <div className="w-16 h-16 rounded-full bg-[#E5F3FF] text-[#00658E] flex items-center justify-center mb-6">
+        <Inbox size={30} aria-hidden="true" />
       </div>
-      
-      <h3 className="font-display text-2xl font-bold text-slate-900 mb-3">
+
+      <h3 className="font-['Urbanist'] text-2xl font-extrabold text-[#152238] mb-3 m-0">
         No vacancies are open right now.
       </h3>
-      
-      <p className="text-slate-600 max-w-md leading-relaxed mb-8">
+
+      <p className="font-['Mulish'] text-[#44474D] text-sm sm:text-base max-w-md leading-relaxed mb-8 m-0">
         You can still contact TheraLink to express interest in joining our therapist talent pool. We are constantly matching clinicians with new assignments.
       </p>
 
-      <Button
-        variant="purple"
-        size="lg"
+      <button
+        type="button"
         onClick={() => navigate('/contact?type=therapist')}
-        icon={<ArrowRight size={18} />}
-        iconPosition="right"
+        className="inline-flex items-center gap-2 rounded-full bg-[#F5A623] hover:bg-[#e59819] px-7 py-3.5 font-['Plus_Jakarta_Sans'] text-[15px] font-bold text-[#0E1C31] transition-colors cursor-pointer border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
       >
         Join the Talent Pool
-      </Button>
-    </Card>
+        <ArrowRight size={18} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 export default VacanciesEmptyState;

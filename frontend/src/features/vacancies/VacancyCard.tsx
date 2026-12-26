@@ -27,12 +27,29 @@ export function VacancyCard({ vacancy }: VacancyCardProps): ReactNode {
     }
   };
 
+  const getSpecialisationPillClass = (spec?: string) => {
+    const val = (spec || '').toLowerCase();
+    if (val.includes('speech') || val.includes('slp')) {
+      return 'bg-[#E5F3FF] text-[#00658E]';
+    }
+    if (val.includes('occupational') || val.includes('ot')) {
+      return 'bg-[#FFF6E5] text-[#9A5B13]';
+    }
+    if (val.includes('behavior') || val.includes('behaviour') || val.includes('bcba') || val.includes('aba')) {
+      return 'bg-[#F3EFFB] text-[#573093]';
+    }
+    if (val.includes('physical') || val.includes('pt') || val.includes('dpt')) {
+      return 'bg-[#FFEBE8] text-[#9A3412]';
+    }
+    return 'bg-[#E6F8F5] text-[#0F766E]';
+  };
+
   const handleInterestClick = () => {
     navigate(`/contact?type=therapist&vacancy=${vacancy.slug}`);
   };
 
   const cardSurfaceClass = vacancy.isFeatured
-    ? 'border-[#F5A623]/55 bg-[#FAF7F2]/40 hover:border-[#F5A623]'
+    ? 'border-[#F5A623]/60 border-t-4 border-t-[#F5A623] bg-[#FAF7F2]/40 hover:border-[#F5A623]'
     : 'border-[#D8DCE3] bg-white hover:border-[#1FA2DF]/60';
 
   return (
@@ -43,7 +60,9 @@ export function VacancyCard({ vacancy }: VacancyCardProps): ReactNode {
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
             {vacancy.specialisation && (
-              <span className="rounded-full bg-[#E5F3FF] px-3 py-1 font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#00658E]">
+              <span
+                className={`rounded-full px-3 py-1 font-['Plus_Jakarta_Sans'] text-xs font-bold ${getSpecialisationPillClass(vacancy.specialisation)}`}
+              >
                 {vacancy.specialisation}
               </span>
             )}
