@@ -874,4 +874,43 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await page.getByRole('button', { name: /Request Therapist Support/i }).first().click();
     await expect(page).toHaveURL(/\/contact\?type=family/);
   });
+
+  test('Therapists Page Brand-Arc redesign renders cleanly on live site', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${LIVE_URL}/for-therapists`, { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByText('For Therapy Practitioners')).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByRole('heading', { name: /Join TheraLink’s Verified Therapist Talent Pool/i })
+    ).toBeVisible();
+
+    for (const title of [
+      'Diverse Placements',
+      'Credential Verification Badge',
+      'Coordinated Matching',
+    ]) {
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    }
+
+    for (const item of [
+      'Active State Therapy License',
+      'Clinical Background Check',
+      'Professional Liability Insurance',
+      'Clinical References',
+    ]) {
+      await expect(page.getByText(item)).toBeVisible();
+    }
+
+    await expect(
+      page.getByRole('heading', { name: /Ready to discover placement matches\?/i })
+    ).toBeVisible();
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(hasOverflow).toBe(false);
+
+    await page.getByRole('button', { name: /Create Therapist Account/i }).click();
+    await expect(page).toHaveURL(/\/therapist\/register/);
+  });
 });
