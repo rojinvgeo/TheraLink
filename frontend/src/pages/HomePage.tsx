@@ -252,11 +252,7 @@ export default function HomePage(): ReactNode {
         </section>
 
         {/* Preserved: Active Vacancies Preview (conditional) */}
-        {vacancies.length > 0 && (
-          <div className="mx-auto max-w-7xl px-6 lg:px-10 pt-16">
-            <VacanciesPreview vacancies={vacancies} />
-          </div>
-        )}
+        {vacancies.length > 0 && <VacanciesPreview vacancies={vacancies} />}
 
         {/* Therapist Talent Pool */}
         <section id="talent" className="mx-auto max-w-7xl px-6 lg:px-10 py-20">
