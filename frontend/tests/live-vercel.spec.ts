@@ -733,4 +733,33 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('renders Asymmetric Cream Split Placement Openings section on Homepage', async ({ page }) => {
+    await page.route('**/api/v1/vacancies/**', async (route) => {
+      await route.fulfill({
+        json: [
+          {
+            id: 901,
+            title: 'Pediatric Speech-Language Pathologist',
+            slug: 'live-slp-901',
+            location: 'Austin, TX',
+            employment_type: 'full_time',
+            specialisation: 'Speech-Language Pathology',
+            summary: 'Outpatient Clinic · $82,000-$94,000 / yr',
+            is_featured: true,
+            posted_at: '2026-12-26T00:00:00Z',
+          },
+        ],
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(LIVE_URL, { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByRole('heading', { name: 'Active Placement Openings' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('link', { name: /View All Opportunities/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pediatric Speech-Language Pathologist' })).toBeVisible();
+    await expect(page.getByText('Featured', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Express Interest/i })).toBeVisible();
+  });
 });
