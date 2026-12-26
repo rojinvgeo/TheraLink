@@ -37,7 +37,7 @@ export default function App(): ReactNode {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<PageShell title="Home - Therapy Staffing & Matching"><HomePage /></PageShell>} />
+        <Route path="/" element={<HomePage />} />
         <Route path="/services" element={<PageShell title="Our Services"><ServicesPage /></PageShell>} />
         <Route path="/for-organizations" element={<PageShell title="For Organizations"><OrganizationsPage /></PageShell>} />
         <Route path="/for-families" element={<PageShell title="For Families"><FamiliesPage /></PageShell>} />

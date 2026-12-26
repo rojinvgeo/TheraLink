@@ -1,0 +1,50 @@
+/* Scoped Brand-Arc Modernism tokens & font utilities for HomePage only */
+.homepage-arc {
+  --arc-brand-navy: #152238;
+  --arc-brand-navy-deep: #0E1C31;
+  --arc-brand-cyan: #1FA2DF;
+  --arc-brand-cyan-tint: #E5F3FF;
+  --arc-brand-amber: #F5A623;
+  --arc-brand-amber-tint: #FFF6E5;
+  --arc-brand-violet: #845EC2;
+  --arc-brand-violet-tint: #F3EFFB;
+  --arc-brand-coral: #F2543D;
+  --arc-brand-coral-tint: #FFEBE8;
+  --arc-brand-teal: #14B8A6;
+  --arc-brand-cream: #FAF7F2;
+  --arc-light-secondary: #00658E;
+  --arc-light-tertiary: #573093;
+  --arc-light-surface: #FFFFFF;
+  --arc-light-on-surface: #152238;
+  --arc-light-on-surface-variant: #44474D;
+  --arc-light-outline-variant: #D8DCE3;
+  --arc-dark-on-surface: #F8FAFC;
+  --arc-dark-on-surface-variant: #CBD5E1;
+  --arc-dark-outline-variant: #334155;
+
+  font-family: 'Mulish', sans-serif;
+  color: var(--arc-light-on-surface);
+  background-color: var(--arc-light-surface);
+}
+
+.homepage-arc .font-arc-display {
+  font-family: 'Urbanist', sans-serif;
+}
+
+.homepage-arc .font-arc-body {
+  font-family: 'Mulish', sans-serif;
+}
+
+.homepage-arc .font-arc-label {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+.homepage-arc .material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: middle;
+}

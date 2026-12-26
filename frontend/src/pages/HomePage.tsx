@@ -1,22 +1,8 @@
 import type { ReactNode } from 'react';
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { 
-  ArrowRight, 
-  Building2, 
-  HeartHandshake, 
-  UserCheck, 
-  ShieldCheck, 
-  ChevronRight,
-  ClipboardList,
-  Search,
-  CheckCircle2,
-  FileCheck,
-  Award,
-  Sparkles
-} from 'lucide-react';
-import { Card, Button, Badge } from '../components/ui';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { SiteHeader } from '../components/layout/SiteHeader';
 import { getVacancies } from '../api/vacancies';
 import { getTestimonials, getPartnerCentres } from '../api/showcase';
 import type { Testimonial, PartnerCentre } from '../api/showcase';
@@ -24,6 +10,34 @@ import { VacanciesPreview } from '../features/vacancies/VacanciesPreview';
 import { TestimonialsSection } from '../features/showcase/TestimonialsSection';
 import { PartnerCentresSection } from '../features/showcase/PartnerCentresSection';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
+import '../styles/homepage-arc.css';
+
+const TALENT_PROFILES = [
+  {
+    name: 'Dr. Maya Lin',
+    credential: 'Speech-Language · CCC-SLP',
+    image: '/images/home/clinician-maya.jpg',
+    cardBg: 'bg-[#E5F3FF]/50',
+  },
+  {
+    name: 'Marcus Vance',
+    credential: 'Physical Therapy · DPT',
+    image: '/images/home/clinician-marcus.jpg',
+    cardBg: 'bg-[#FFF6E5]/60',
+  },
+  {
+    name: 'Elena Rostova',
+    credential: 'Occupational · OTR/L',
+    image: '/images/home/clinician-elena.jpg',
+    cardBg: 'bg-[#F3EFFB]/60',
+  },
+  {
+    name: 'Dr. Samuel Osei',
+    credential: 'Behavioral Health · BCBA',
+    image: '/images/home/clinician-samuel.jpg',
+    cardBg: 'bg-[#FFEBE8]/60',
+  },
+];
 
 export default function HomePage(): ReactNode {
   const navigate = useNavigate();
@@ -32,463 +46,255 @@ export default function HomePage(): ReactNode {
   const [partnerCentres, setPartnerCentres] = useState<PartnerCentre[]>([]);
 
   useEffect(() => {
+    document.title = 'Home - Therapy Staffing & Matching | TheraLink';
     getVacancies().then(setVacancies).catch(() => {});
     getTestimonials().then(setTestimonials).catch(() => {});
     getPartnerCentres().then(setPartnerCentres).catch(() => {});
   }, []);
 
   return (
-    <div className="flex flex-col gap-16 md:gap-24 relative overflow-hidden">
-      
-      {/* Background ambient radial glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-[600px] bg-[radial-gradient(ellipse_at_top,_var(--color-brand-blue-tint)_0%,rgba(255,255,255,0)_70%)] pointer-events-none -z-10" />
+    <div className="homepage-arc min-h-screen bg-white text-[#152238] font-arc-body antialiased">
+      <SiteHeader />
 
-      {/* 1. HERO SECTION */}
-      <motion.section 
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="py-12 md:py-20 flex flex-col items-center gap-6 w-full max-w-4xl self-center"
-        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', width: '100%', margin: '0 auto' }}
-      >
-        <Badge variant="blue" className="bg-blue-50/80 border border-blue-100/50 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shadow-xs text-brand-blue">
-          <Sparkles size={12} className="animate-pulse" />
-          Therapist Placement Solutions
-        </Badge>
-        <h1 
-          className="text-4xl md:text-5xl lg:text-6xl font-display font-extrabold text-slate-900 leading-tight tracking-tight text-center"
-          style={{ textAlign: 'center', width: '100%' }}
+      <main>
+        {/* Hero: Signature Interlocking 4-Color Arc Framing */}
+        <motion.section
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="mx-auto max-w-7xl px-6 lg:px-10 py-16 lg:py-20 grid grid-cols-1 lg:grid-cols-12 items-center gap-12"
         >
-          TheraLink connects qualified therapists with healthcare organizations and families.
-        </h1>
-        <p 
-          className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed mt-2 text-center"
-          style={{ textAlign: 'center', width: '100%' }}
-        >
-          We operate at the intersection of specialized staffing, credential verification, and trusted placement support.
-        </p>
-        <div className="flex gap-4 flex-wrap justify-center mt-4">
-          <Button 
-            variant="primary" 
-            size="lg" 
-            icon={<ArrowRight size={18} />} 
-            iconPosition="right"
-            onClick={() => navigate('/contact')}
-            className="shadow-md hover:shadow-lg transition-all duration-300"
-          >
-            Contact TheraLink
-          </Button>
-          <Button 
-            variant="outline" 
-            size="lg"
-            onClick={() => navigate('/services')}
-            className="hover:bg-slate-50 transition-all duration-300"
-          >
-            Explore Services
-          </Button>
-        </div>
-      </motion.section>
-
-      {/* 2. AUDIENCE PATHS CHOOSER */}
-      <motion.section 
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="flex flex-col gap-8"
-      >
-        <div className="text-center">
-          <h2 className="font-display text-3xl font-bold mb-2 text-slate-900">
-            Choose Your Pathway
-          </h2>
-          <p className="text-slate-600">
-            Identify your goal to access relevant support resources.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-          {/* Organizations */}
-          <Card hoverable className="audience-card-teal group flex flex-col h-full bg-white border border-slate-100 rounded-2xl p-8 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:border-accent-teal/40 hover:shadow-teal-500/5" style={{ display: 'flex', flexDirection: 'column' }}>
-            <div className="text-accent-teal bg-accent-teal-tint w-12 h-12 rounded-xl flex items-center justify-center mb-6 transition-all duration-300 group-hover:bg-accent-teal group-hover:text-white">
-              <Building2 size={24} />
+          <div className="lg:col-span-6 flex flex-col gap-6">
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-8 rounded-full bg-[#1FA2DF]" />
+              <span className="h-2.5 w-8 rounded-full bg-[#F5A623]" />
+              <span className="h-2.5 w-8 rounded-full bg-[#845EC2]" />
+              <span className="h-2.5 w-8 rounded-full bg-[#F2543D]" />
             </div>
-            <h3 className="font-display text-xl font-bold mb-3 text-slate-900">
-              Healthcare Organizations
-            </h3>
-            <p className="text-sm text-slate-600 mb-8 flex-1 leading-relaxed">
-              Hire qualified therapy specialists with reduced sourcing and screening friction. We support clinics, schools, and hospitals.
+            <h1 className="font-arc-display text-[40px] sm:text-[56px] leading-tight font-extrabold text-[#152238] text-balance">
+              One Connection. <span className="text-[#00658E]">Infinite Impact.</span>
+            </h1>
+            <p className="text-[18px] leading-[28px] text-[#44474D] max-w-lg">
+              TheraLink unites therapists, organizations, and families in one trusted talent ecosystem—built for lasting care and human transformation.
             </p>
-            <Button 
-              variant="teal" 
-              onClick={() => navigate('/for-organizations')}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
-              Hire Therapists
-            </Button>
-          </Card>
-
-          {/* Families */}
-          <Card hoverable className="audience-card-orange group flex flex-col h-full bg-white border border-slate-100 rounded-2xl p-8 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:border-accent-orange/40 hover:shadow-orange-500/5" style={{ display: 'flex', flexDirection: 'column' }}>
-            <div className="text-accent-orange bg-accent-orange-tint w-12 h-12 rounded-xl flex items-center justify-center mb-4 transition-all duration-300 group-hover:bg-accent-orange group-hover:text-white">
-              <HeartHandshake size={24} />
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              <Link
+                to="/for-organizations"
+                className="rounded-full bg-[#152238] px-7 py-3.5 font-arc-label text-[15px] leading-[20px] font-semibold text-[#F8FAFC] hover:bg-[#0E1C31] hover:text-[#F8FAFC] transition-colors"
+              >
+                Hire for Your Organization
+              </Link>
+              <Link
+                to="/for-families"
+                className="rounded-full border-2 border-[#152238] px-7 py-3.5 font-arc-label text-[15px] leading-[20px] font-semibold text-[#152238] hover:bg-[#FAF7F2] hover:text-[#152238] transition-colors"
+              >
+                Find Family Care
+              </Link>
             </div>
-            <h3 className="font-display text-xl font-bold mb-3 text-slate-900">
-              Families & Caregivers
-            </h3>
-            <p className="text-sm text-slate-600 mb-8 flex-1 leading-relaxed">
-              Find trustworthy, verified therapist support tailored to your family member’s needs in an approachable, supportive manner.
-            </p>
-            <Button 
-              variant="orange" 
-              onClick={() => navigate('/for-families')}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
-              Find Therapist Support
-            </Button>
-          </Card>
-
-          {/* Therapists */}
-          <Card hoverable className="audience-card-purple group flex flex-col h-full bg-white border border-slate-100 rounded-2xl p-8 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:border-accent-purple/40 hover:shadow-purple-500/5" style={{ display: 'flex', flexDirection: 'column' }}>
-            <div className="text-accent-purple bg-accent-purple-tint w-12 h-12 rounded-xl flex items-center justify-center mb-4 transition-all duration-300 group-hover:bg-accent-purple group-hover:text-white">
-              <UserCheck size={24} />
-            </div>
-            <h3 className="font-display text-xl font-bold mb-3 text-slate-900">
-              Therapists & Specialists
-            </h3>
-            <p className="text-sm text-slate-600 mb-8 flex-1 leading-relaxed">
-              Join our verified talent pool to access specialized placement opportunities and manage your assignments.
-            </p>
-            <Button 
-              variant="purple" 
-              onClick={() => navigate('/for-therapists')}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
-              Join the Talent Pool
-            </Button>
-          </Card>
-        </div>
-      </motion.section>
-
-      {/* 2.5 VACANCIES PREVIEW (conditional) */}
-      {vacancies.length > 0 && (
-        <VacanciesPreview vacancies={vacancies} />
-      )}
-
-      {/* 3. SERVICES SUMMARY */}
-      <motion.section 
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="bg-canvas-alt border border-border-base rounded-2xl p-6 md:p-8"
-      >
-        <div className="flex justify-between items-center flex-wrap gap-4 mb-6">
-          <div>
-            <Badge variant="blue" className="mb-2">What We Offer</Badge>
-            <h2 className="font-display text-2xl md:text-3xl font-bold text-slate-900">Core Solutions</h2>
           </div>
-          <Button variant="text" onClick={() => navigate('/services')} icon={<ChevronRight size={16} />} iconPosition="right">
-            View all service details
-          </Button>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
-          
-          {/* B2B Hiring */}
-          <div 
-            onClick={() => navigate('/for-organizations')}
-            className="group cursor-pointer relative z-0 hover:z-10 bg-white border border-slate-100 rounded-2xl p-6 hover:border-brand-blue/40 hover:shadow-lg transition-all duration-300 transform-gpu hover:-translate-y-1 flex flex-col justify-between"
-          >
-            <div>
-              <div className="text-brand-blue bg-blue-50/70 w-9 h-9 rounded-xl flex items-center justify-center mb-3 transition-all duration-300 group-hover:bg-brand-blue group-hover:text-white">
-                <Building2 size={18} />
+          <div className="lg:col-span-6 relative flex justify-center">
+            <div className="relative p-5 rounded-full border-4 border-[#1FA2DF]/30">
+              <div className="p-4 rounded-full border-4 border-[#F5A623]/40">
+                <img
+                  src="/images/home/hero-therapist.jpg"
+                  alt="Therapist working with a child"
+                  className="h-[300px] w-[300px] sm:h-[420px] sm:w-[420px] rounded-full object-cover"
+                />
               </div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded w-fit mb-2 inline-block">
-                Healthcare Orgs
-              </span>
-              <h4 className="text-base font-bold mb-2 text-slate-900 leading-snug">
-                B2B Hiring
-              </h4>
-              <p className="text-xs md:text-sm text-slate-600 leading-relaxed mb-4">
-                Dedicated recruitment pipelines to staff clinics, schools, and hospitals with verified experts.
-              </p>
-            </div>
-            <div className="text-xs font-semibold text-brand-blue flex items-center gap-1 pt-4 border-t border-slate-100/80 mt-auto">
-              <span>Learn more</span>
-              <ArrowRight size={12} className="transition-transform duration-300 group-hover:translate-x-1" />
             </div>
           </div>
+        </motion.section>
 
-          {/* B2C Match */}
-          <div 
-            onClick={() => navigate('/for-families')}
-            className="group cursor-pointer relative z-0 hover:z-10 bg-white border border-slate-100 rounded-2xl p-6 hover:border-accent-teal/40 hover:shadow-lg transition-all duration-300 transform-gpu hover:-translate-y-1 flex flex-col justify-between"
-          >
+        {/* 5 Brand Pillars Strip */}
+        <section id="services" className="bg-[#FAF7F2] border-y border-[#D8DCE3] py-16">
+          <div className="mx-auto max-w-7xl px-6 lg:px-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 text-center">
+            <div className="flex flex-col items-center gap-2">
+              <span className="material-symbols-outlined text-[#1FA2DF] text-[32px]" aria-hidden="true">domain</span>
+              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#00658E]">B2B HIRING</h2>
+              <p className="text-[14px] leading-[22px] text-[#44474D]">Find the right therapists for your organization</p>
+            </div>
+            <div className="flex flex-col items-center gap-2">
+              <span className="material-symbols-outlined text-[#F5A623] text-[32px]" aria-hidden="true">diversity_3</span>
+              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#152238]">B2C HIRING</h2>
+              <p className="text-[14px] leading-[22px] text-[#44474D]">Connecting families with trusted therapy experts</p>
+            </div>
+            <div className="flex flex-col items-center gap-2">
+              <span className="material-symbols-outlined text-[#845EC2] text-[32px]" aria-hidden="true">groups</span>
+              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#573093]">TALENT POOL</h2>
+              <p className="text-[14px] leading-[22px] text-[#44474D]">Curated database of qualified &amp; verified therapists</p>
+            </div>
+            <div id="trust" className="flex flex-col items-center gap-2">
+              <span className="material-symbols-outlined text-[#14B8A6] text-[32px]" aria-hidden="true">verified_user</span>
+              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#00658E]">TRUST &amp; QUALITY</h2>
+              <p className="text-[14px] leading-[22px] text-[#44474D]">Verified professionals. Reliable placements. Better outcomes.</p>
+            </div>
+            <div className="flex flex-col items-center gap-2">
+              <span className="material-symbols-outlined text-[#F2543D] text-[32px]" aria-hidden="true">trending_up</span>
+              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#573093]">IMPACT &amp; LEGACY</h2>
+              <p className="text-[14px] leading-[22px] text-[#44474D]">Building a stronger therapy community for generations</p>
+            </div>
+          </div>
+        </section>
+
+        {/* Preserved: Active Vacancies Preview (conditional) */}
+        {vacancies.length > 0 && (
+          <div className="mx-auto max-w-7xl px-6 lg:px-10 pt-16">
+            <VacanciesPreview vacancies={vacancies} />
+          </div>
+        )}
+
+        {/* Therapist Talent Pool */}
+        <section id="talent" className="mx-auto max-w-7xl px-6 lg:px-10 py-20">
+          <div className="flex items-end justify-between gap-4 flex-wrap mb-10">
             <div>
-              <div className="text-accent-teal bg-teal-50/70 w-9 h-9 rounded-xl flex items-center justify-center mb-3 transition-all duration-300 group-hover:bg-accent-teal group-hover:text-white">
-                <HeartHandshake size={18} />
+              <span className="font-arc-label text-[12px] leading-[16px] tracking-[0.5px] font-semibold uppercase text-[#845EC2]">
+                Verified Talent Pool
+              </span>
+              <h2 className="font-arc-display text-[32px] lg:text-[40px] leading-[46px] tracking-[-0.75px] font-bold text-[#152238] mt-1">
+                Clinicians ready to connect
+              </h2>
+            </div>
+            <Link to="/for-therapists" className="font-arc-label text-[15px] leading-[20px] font-semibold text-[#00658E] hover:text-[#152238]">
+              Explore All 1,400+ →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {TALENT_PROFILES.map((clinician) => (
+              <div key={clinician.name} className={`rounded-2xl ${clinician.cardBg} p-4`}>
+                <img
+                  src={clinician.image}
+                  alt={clinician.name}
+                  className="h-60 w-full rounded-xl object-cover mb-4"
+                />
+                <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238]">
+                  {clinician.name}
+                </h3>
+                <p className="text-[14px] leading-[22px] text-[#44474D]">
+                  {clinician.credential}
+                </p>
               </div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-teal-600 bg-teal-50 px-2 py-0.5 rounded w-fit mb-2 inline-block">
-                Families & Caregivers
+            ))}
+          </div>
+        </section>
+
+        {/* How It Works */}
+        <section id="process" className="mx-auto max-w-7xl px-6 lg:px-10 pb-20">
+          <div className="rounded-2xl border border-[#D8DCE3] p-10 grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div>
+              <span className="font-arc-display text-[28px] leading-[34px] font-extrabold text-[#00658E]">
+                01 · Recruit
               </span>
-              <h4 className="text-base font-bold mb-2 text-slate-900 leading-snug">
-                B2C Match
-              </h4>
-              <p className="text-xs md:text-sm text-slate-600 leading-relaxed mb-4">
-                Individualized searches matching caregivers with therapists for developmental or ongoing support.
+              <p className="text-[14px] leading-[22px] text-[#44474D] mt-2">
+                Share your organizational staffing brief or family care goals.
               </p>
             </div>
-            <div className="text-xs font-semibold text-accent-teal flex items-center gap-1 pt-4 border-t border-slate-100/80 mt-auto">
-              <span>Learn more</span>
-              <ArrowRight size={12} className="transition-transform duration-300 group-hover:translate-x-1" />
+            <div>
+              <span className="font-arc-display text-[28px] leading-[34px] font-extrabold text-[#845EC2]">
+                02 · Connect
+              </span>
+              <p className="text-[14px] leading-[22px] text-[#44474D] mt-2">
+                Meet verified therapists matched to specialty, licensure, and culture.
+              </p>
+            </div>
+            <div>
+              <span className="font-arc-display text-[28px] leading-[34px] font-extrabold text-[#573093]">
+                03 · Transform
+              </span>
+              <p className="text-[14px] leading-[22px] text-[#44474D] mt-2">
+                Build lasting therapeutic relationships with ongoing TheraLink support.
+              </p>
             </div>
           </div>
+        </section>
 
-          {/* Talent Network */}
-          <div 
-            onClick={() => navigate('/for-therapists')}
-            className="group cursor-pointer relative z-0 hover:z-10 bg-white border border-slate-100 rounded-2xl p-6 hover:border-accent-purple/40 hover:shadow-lg transition-all duration-300 transform-gpu hover:-translate-y-1 flex flex-col justify-between"
-          >
-            <div>
-              <div className="text-accent-purple bg-accent-purple-tint w-9 h-9 rounded-xl flex items-center justify-center mb-3 transition-all duration-300 group-hover:bg-accent-purple group-hover:text-white">
-                <UserCheck size={18} />
+        {/* Preserved: Partner Centres & Testimonials (conditional) */}
+        {(partnerCentres.length > 0 || testimonials.length > 0) && (
+          <div className="mx-auto max-w-7xl px-6 lg:px-10 pb-20 flex flex-col gap-16">
+            <PartnerCentresSection centres={partnerCentres} />
+            <TestimonialsSection testimonials={testimonials} />
+          </div>
+        )}
+
+        {/* Preserved: Recruitment Partner Program Section (styled with Brand-Arc theme colors & fonts) */}
+        <section className="mx-auto max-w-7xl px-6 lg:px-10 pb-20">
+          <div className="bg-[#FAF7F2] border border-[#D8DCE3] rounded-2xl p-8 md:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+            <div className="flex flex-col gap-4 max-w-2xl text-left">
+              <span className="w-fit bg-[#E5F3FF] text-[#00658E] border border-[#1FA2DF]/30 rounded-full px-3 py-1 font-arc-label text-[12px] leading-[16px] tracking-[0.5px] font-semibold uppercase">
+                Partnership Program
+              </span>
+              <h2 className="font-arc-display text-[28px] md:text-[36px] leading-tight font-bold text-[#152238]">
+                Become a TheraLink Recruitment Partner
+              </h2>
+              <p className="font-arc-body text-[16px] leading-[26px] text-[#44474D]">
+                Streamline your healthcare staffing. Access a verified pool of speech, occupational, physical, and behavioral therapy specialists. We manage sourcing, pre-screening, and credential verification details so you can focus on patient care.
+              </p>
+            </div>
+
+            <div className="flex-shrink-0 w-full lg:w-auto">
+              <button
+                type="button"
+                onClick={() => navigate('/recruitment-partner-plan')}
+                className="w-full lg:w-auto min-w-[240px] rounded-full bg-[#152238] px-7 py-3.5 font-arc-label text-[15px] leading-[20px] font-semibold text-[#F8FAFC] hover:bg-[#0E1C31] transition-colors cursor-pointer"
+              >
+                Become a Recruitment Partner
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Dark Navy Mission, Vision, Promise, Legacy Band */}
+        <section id="mission" className="bg-[#152238] text-[#F8FAFC] py-20">
+          <div className="mx-auto max-w-7xl px-6 lg:px-10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-14">
+              <div>
+                <p className="font-arc-display font-bold text-[#845EC2] mb-2">Our Mission</p>
+                <p className="text-[14px] leading-[22px] text-[#CBD5E1]">
+                  To connect the right therapist with the right opportunity for a better tomorrow.
+                </p>
               </div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-purple-600 bg-purple-50 px-2 py-0.5 rounded w-fit mb-2 inline-block">
-                Therapist Specialists
-              </span>
-              <h4 className="text-base font-bold mb-2 text-slate-900 leading-snug">
-                Talent Network
-              </h4>
-              <p className="text-xs md:text-sm text-slate-600 leading-relaxed mb-4">
-                A curated network of practitioners whose qualifications have been reviewed by our staff.
-              </p>
-            </div>
-            <div className="text-xs font-semibold text-accent-purple flex items-center gap-1 pt-4 border-t border-slate-100/80 mt-auto">
-              <span>Learn more</span>
-              <ArrowRight size={12} className="transition-transform duration-300 group-hover:translate-x-1" />
-            </div>
-          </div>
-
-          {/* Process Support */}
-          <div 
-            onClick={() => navigate('/services')}
-            className="group cursor-pointer relative z-0 hover:z-10 bg-white border border-slate-100 rounded-2xl p-6 hover:border-accent-orange/40 hover:shadow-lg transition-all duration-300 transform-gpu hover:-translate-y-1 flex flex-col justify-between"
-          >
-            <div>
-              <div className="text-accent-orange bg-orange-50/70 w-9 h-9 rounded-xl flex items-center justify-center mb-3 transition-all duration-300 group-hover:bg-accent-orange group-hover:text-white">
-                <ClipboardList size={18} />
+              <div>
+                <p className="font-arc-display font-bold text-[#F2543D] mb-2">Our Vision</p>
+                <p className="text-[14px] leading-[22px] text-[#CBD5E1]">
+                  To be the global leader in therapy recruitment and talent innovation.
+                </p>
               </div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-orange-600 bg-orange-50 px-2 py-0.5 rounded w-fit mb-2 inline-block">
-                Placement Operations
-              </span>
-              <h4 className="text-base font-bold mb-2 text-slate-900 leading-snug">
-                Process Support
-              </h4>
-              <p className="text-xs md:text-sm text-slate-600 leading-relaxed mb-4">
-                End-to-end placement coordination, interviews, and onboarding logistics support.
-              </p>
+              <div>
+                <p className="font-arc-display font-bold text-[#F5A623] mb-2">Our Promise</p>
+                <p className="text-[14px] leading-[22px] text-[#CBD5E1]">
+                  Quality. Compassion. Integrity. Every connection we make matters.
+                </p>
+              </div>
+              <div>
+                <p className="font-arc-display font-bold text-[#1FA2DF] mb-2">Our Legacy</p>
+                <p className="text-[14px] leading-[22px] text-[#CBD5E1]">
+                  Empowering lives. Strengthening communities. Shaping futures.
+                </p>
+              </div>
             </div>
-            <div className="text-xs font-semibold text-accent-orange flex items-center gap-1 pt-4 border-t border-slate-100/80 mt-auto">
-              <span>Learn more</span>
-              <ArrowRight size={12} className="transition-transform duration-300 group-hover:translate-x-1" />
+            <div id="contact" className="border-t border-[#334155] pt-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+              <div>
+                <h2 className="font-arc-display text-[28px] leading-[34px] font-bold text-[#F8FAFC]">
+                  We don&apos;t just fill roles. We build better futures.
+                </h2>
+                <p className="text-[14px] leading-[22px] text-[#CBD5E1] mt-1">
+                  RECRUIT · CONNECT · TRANSFORM
+                </p>
+              </div>
+              <Link
+                to="/contact"
+                className="rounded-full bg-[#F5A623] px-8 py-4 font-arc-label text-[15px] leading-[20px] font-semibold text-[#0E1C31] hover:bg-[#F5A623]/90 hover:text-[#0E1C31] transition-colors"
+              >
+                Connect With TheraLink
+              </Link>
             </div>
           </div>
+        </section>
+      </main>
 
-        </div>
-      </motion.section>
-
-      {/* 4. TRUST STATEMENT & SPECIALIZATION */}
-      <motion.section 
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center"
-      >
-        <div className="flex flex-col gap-4">
-          <Badge variant="teal" icon={<ShieldCheck size={14} />} className="w-fit bg-teal-50 text-accent-teal border border-teal-100/50 rounded-full px-3 py-1 text-xs font-semibold">Confidence Built on Standards</Badge>
-          <h2 className="font-display text-3xl md:text-4xl font-bold text-slate-900 leading-tight">
-            Why TheraLink is trusted by partners and families
-          </h2>
-          <p className="text-slate-600 leading-relaxed text-base">
-            General recruitment platforms lack domain specialization. TheraLink focuses strictly on therapy fields—occupational, physical, speech, and behavioral—ensuring credentials are verified and matches align with developmental goals.
-          </p>
-          <p className="text-xs text-slate-500 border-l-2 border-slate-300 pl-4 py-1 italic leading-relaxed bg-slate-50/50 rounded-r-lg">
-            Disclaimer: TheraLink acts as a placement connection coordinator. We do not provide clinical therapy directly, make diagnoses, or manage treatment on this website.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-4">
-          <Card className="flex gap-4 p-5 hover:border-brand-blue/30 hover:shadow-xs transition-all duration-300 bg-white border border-slate-100 rounded-xl">
-            <div className="text-brand-blue bg-blue-50/70 w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0">
-              <FileCheck size={20} />
-            </div>
-            <div>
-              <h4 className="font-bold text-slate-900 mb-1">Credential Verification Focus</h4>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                We check licenses, active certifications, and clinical backgrounds.
-              </p>
-            </div>
-          </Card>
-          <Card className="flex gap-4 p-5 hover:border-accent-teal/30 hover:shadow-xs transition-all duration-300 bg-white border border-slate-100 rounded-xl">
-            <div className="text-accent-teal bg-teal-50/70 w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0">
-              <Award size={20} />
-            </div>
-            <div>
-              <h4 className="font-bold text-slate-900 mb-1">Domain Specialization</h4>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Our team understands therapy roles and clinical terms.
-              </p>
-            </div>
-          </Card>
-          <Card className="flex gap-4 p-5 hover:border-accent-orange/30 hover:shadow-xs transition-all duration-300 bg-white border border-slate-100 rounded-xl">
-            <div className="text-accent-orange bg-orange-50/70 w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0">
-              <HeartHandshake size={20} />
-            </div>
-            <div>
-              <h4 className="font-bold text-slate-900 mb-1">Careful Matching</h4>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                We coordinate requirements manually to ensure cultural and clinical fit.
-              </p>
-            </div>
-          </Card>
-        </div>
-      </motion.section>
-
-      {/* 5. PROCESS TIMELINE */}
-      <motion.section 
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="flex flex-col gap-8"
-      >
-        <div className="text-center">
-          <h2 className="font-display text-3xl font-bold mb-2 text-slate-900">
-            Simple, Supportive Process
-          </h2>
-          <p className="text-slate-600">
-            Three simple steps to coordinate your placement fit.
-          </p>
-        </div>
-
-        <div className="process-grid grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12">
-          <div className="process-step relative text-center flex flex-col items-center gap-3 bg-white border border-slate-50 rounded-2xl p-6 hover:shadow-md transition-shadow duration-300">
-            <span className="absolute top-4 right-4 text-3xl font-display font-black text-slate-100/70 select-none">01</span>
-            <div className="bg-brand-blue-tint text-brand-blue w-14 h-14 rounded-full flex items-center justify-center shadow-inner">
-              <ClipboardList size={24} />
-            </div>
-            <h4 className="text-lg font-bold text-slate-900">Share Your Needs</h4>
-            <p className="text-sm text-slate-600 leading-relaxed max-w-[240px]">
-              Submit a brief inquiry outlining your hiring goals or family search criteria.
-            </p>
-          </div>
-
-          <div className="process-step relative text-center flex flex-col items-center gap-3 bg-white border border-slate-50 rounded-2xl p-6 hover:shadow-md transition-shadow duration-300">
-            <span className="absolute top-4 right-4 text-3xl font-display font-black text-slate-100/70 select-none">02</span>
-            <div className="bg-accent-teal-tint text-accent-teal w-14 h-14 rounded-full flex items-center justify-center shadow-inner">
-              <Search size={24} />
-            </div>
-            <h4 className="text-lg font-bold text-slate-900">Coordinate Fit</h4>
-            <p className="text-sm text-slate-600 leading-relaxed max-w-[240px]">
-              Our matching experts review credentials and coordinate options based on fit.
-            </p>
-          </div>
-
-          <div className="process-step process-step-last relative text-center flex flex-col items-center gap-3 bg-white border border-slate-50 rounded-2xl p-6 hover:shadow-md transition-shadow duration-300">
-            <span className="absolute top-4 right-4 text-3xl font-display font-black text-slate-100/70 select-none">03</span>
-            <div className="bg-accent-purple-tint text-accent-purple w-14 h-14 rounded-full flex items-center justify-center shadow-inner">
-              <CheckCircle2 size={24} />
-            </div>
-            <h4 className="text-lg font-bold text-slate-900">Secure Placement</h4>
-            <p className="text-sm text-slate-600 leading-relaxed max-w-[240px]">
-              Finalize agreements and complete onboarding coordinates with clinical talent.
-            </p>
-          </div>
-        </div>
-      </motion.section>
-
-      {/* 5.2 PARTNER CENTRES & TESTIMONIALS (conditional) */}
-      <PartnerCentresSection centres={partnerCentres} />
-      <TestimonialsSection testimonials={testimonials} />
-
-      {/* 5.5 RECRUITMENT PARTNER CTA SECTION */}
-      <motion.section 
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="bg-canvas-alt border border-border-base rounded-2xl p-8 md:p-12 flex flex-col lg:flex-row items-center justify-between gap-8"
-      >
-        <div className="flex flex-col gap-4 max-w-2xl text-left">
-          <Badge variant="blue" className="w-fit bg-blue-50 text-brand-blue border border-blue-100/50 rounded-full px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5">
-            Partnership Program
-          </Badge>
-          <h2 className="font-display text-3xl md:text-4xl font-bold text-slate-900 leading-tight">
-            Become a TheraLink Recruitment Partner
-          </h2>
-          <p className="text-slate-600 leading-relaxed text-base">
-            Streamline your healthcare staffing. Access a verified pool of speech, occupational, physical, and behavioral therapy specialists. We manage sourcing, pre-screening, and credential verification details so you can focus on patient care.
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row lg:flex-col gap-4 w-full lg:w-auto items-stretch lg:items-center justify-center flex-shrink-0">
-          <Button 
-            variant="primary" 
-            size="lg"
-            onClick={() => navigate('/recruitment-partner-plan')}
-            className="shadow-md hover:shadow-lg transition-all duration-300 w-full text-center"
-            style={{ minWidth: '240px', justifyContent: 'center' }}
-          >
-            Become a Recruitment Partner
-          </Button>
-        </div>
-      </motion.section>
-
-      {/* 6. BOTTOM CTA BANNER */}
-      <motion.section 
-        initial={{ opacity: 0, scale: 0.98 }}
-        whileInView={{ opacity: 1, scale: 1 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.5 }}
-        className="relative overflow-hidden bg-gradient-to-br from-blue-50/70 to-indigo-50/40 border border-blue-100/50 rounded-3xl p-10 md:p-16 text-center w-full max-w-4xl self-center flex flex-col items-center gap-6 shadow-xs"
-      >
-        <div className="absolute -top-24 -left-24 w-48 h-48 bg-blue-200/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-indigo-200/20 rounded-full blur-3xl pointer-events-none" />
-
-        <h3 className="font-display text-2xl md:text-3xl lg:text-4xl font-extrabold text-slate-900 leading-tight">
-          Ready to find the right matching fit?
-        </h3>
-        <p className="text-slate-600 max-w-lg leading-relaxed text-sm md:text-base">
-          Contact us today to coordinate therapist staffing support for your clinic, school, or caregiver family.
-        </p>
-        <Button 
-          variant="primary" 
-          size="lg"
-          onClick={() => navigate('/contact')}
-          className="mt-2 shadow-md hover:shadow-lg transition-all duration-300"
-        >
-          Start an Inquiry
-        </Button>
-      </motion.section>
-
-      {/* Dotted lines timeline alignment rules */}
-      <style>{`
-        @media (min-width: 769px) {
-          .process-step::after {
-            content: '';
-            position: absolute;
-            top: 40px;
-            right: -25%;
-            width: 40%;
-            height: 1px;
-            border-top: 2px dotted var(--color-border-base);
-          }
-          .process-step-last::after {
-            display: none !important;
-          }
-        }
-      `}</style>
+      <footer className="bg-[#0E1C31] py-6 text-center text-[14px] leading-[22px] text-[#CBD5E1]">
+        B2B &amp; B2C Hiring Solutions | Therapist Talent Pool | Verified. Trusted. Transformative.
+      </footer>
     </div>
   );
 }
