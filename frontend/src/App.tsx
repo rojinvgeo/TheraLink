@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { PageShell } from './components/layout';
 import { 
   HomePage, 
@@ -35,7 +36,8 @@ import { CentreProtectedRoute } from './components/auth/CentreProtectedRoute';
 
 export default function App(): ReactNode {
   return (
-    <BrowserRouter>
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/services" element={<PageShell title="Our Services"><ServicesPage /></PageShell>} />
@@ -80,5 +82,6 @@ export default function App(): ReactNode {
         <Route path="*" element={<PageShell title="404 Page Not Found"><NotFoundPage /></PageShell>} />
       </Routes>
     </BrowserRouter>
+    </MotionConfig>
   );
 }

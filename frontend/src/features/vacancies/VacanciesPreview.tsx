@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import type { Vacancy } from './vacancyTypes';
 
 interface VacanciesPreviewProps {
@@ -37,7 +38,13 @@ export function VacanciesPreview({ vacancies }: VacanciesPreviewProps): ReactNod
   ].slice(0, 3);
 
   return (
-    <section className="bg-[#FAF7F2] border-y border-[#D8DCE3] py-20">
+    <motion.section
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+      className="bg-[#FAF7F2] border-y border-[#D8DCE3] py-20"
+    >
       <div className="mx-auto max-w-7xl px-6 lg:px-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
           {/* Left 4 Cols: Editorial Intro */}
@@ -69,39 +76,47 @@ export function VacanciesPreview({ vacancies }: VacanciesPreviewProps): ReactNod
               ].filter(Boolean);
 
               return (
-                <Link
+                <motion.div
                   key={vacancy.id}
-                  to={`/contact?type=therapist&vacancy=${vacancy.slug}`}
-                  className="group block rounded-2xl bg-white border border-[#D8DCE3] p-7 hover:border-[#152238] transition-colors no-underline"
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.1 }}
+                  transition={{ duration: 0.35, delay: idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
+                  whileHover={{ y: -3 }}
                 >
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
-                      <div className={`flex flex-wrap items-center gap-2.5 text-xs font-arc-label font-bold uppercase tracking-wider ${accent.label}`}>
-                        <span className={`h-2 w-2 rounded-full ${accent.dot}`} aria-hidden="true" />
-                        <span>{metaParts.join(' · ')}</span>
-                        {vacancy.isFeatured && (
-                          <span className="rounded-full bg-[#FFF6E5] text-[#D97706] border border-[#F5A623]/40 px-2.5 py-0.5 text-[11px] font-semibold normal-case tracking-normal">
-                            Featured
-                          </span>
-                        )}
+                  <Link
+                    to={`/contact?type=therapist&vacancy=${vacancy.slug}`}
+                    className="group block rounded-2xl bg-white border border-[#D8DCE3] p-7 hover:border-[#152238] hover:shadow-md transition-all no-underline"
+                  >
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div>
+                        <div className={`flex flex-wrap items-center gap-2.5 text-xs font-arc-label font-bold uppercase tracking-wider ${accent.label}`}>
+                          <span className={`h-2 w-2 rounded-full ${accent.dot}`} aria-hidden="true" />
+                          <span>{metaParts.join(' · ')}</span>
+                          {vacancy.isFeatured && (
+                            <span className="rounded-full bg-[#FFF6E5] text-[#D97706] border border-[#F5A623]/40 px-2.5 py-0.5 text-[11px] font-semibold normal-case tracking-normal">
+                              Featured
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238] mt-1.5">
+                          {vacancy.title}
+                        </h3>
+                        <p className="text-[14px] leading-[22px] text-[#44474D] mt-1">
+                          {[vacancy.location, vacancy.summary].filter(Boolean).join(' · ')}
+                        </p>
                       </div>
-                      <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238] mt-1.5">
-                        {vacancy.title}
-                      </h3>
-                      <p className="text-[14px] leading-[22px] text-[#44474D] mt-1">
-                        {[vacancy.location, vacancy.summary].filter(Boolean).join(' · ')}
-                      </p>
+                      <span className="shrink-0 font-arc-label text-[15px] leading-[20px] font-semibold text-[#152238] group-hover:text-[#00658E] transition-colors">
+                        Express Interest →
+                      </span>
                     </div>
-                    <span className="shrink-0 font-arc-label text-[15px] leading-[20px] font-semibold text-[#152238] group-hover:text-[#00658E] transition-colors">
-                      Express Interest →
-                    </span>
-                  </div>
-                </Link>
+                  </Link>
+                </motion.div>
               );
             })}
           </div>
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 }

@@ -93,7 +93,12 @@ export default function HomePage(): ReactNode {
             </div>
           </div>
 
-          <div className="lg:col-span-6 relative flex justify-center">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-6 relative flex justify-center"
+          >
             <div className="relative p-5 rounded-full border-4 border-[#1FA2DF]/30">
               <div className="p-4 rounded-full border-4 border-[#F5A623]/40">
                 <img
@@ -103,11 +108,18 @@ export default function HomePage(): ReactNode {
                 />
               </div>
             </div>
-          </div>
+          </motion.div>
         </motion.section>
 
         {/* 5 Brand Pillars Section */}
-        <section id="services" className="bg-[#FAF7F2] border-y border-[#D8DCE3] py-20">
+        <motion.section
+          id="services"
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.1 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="bg-[#FAF7F2] border-y border-[#D8DCE3] py-20"
+        >
           <div className="mx-auto max-w-7xl px-6 lg:px-10">
             {/* Header with Signature 4-Color Brand Arc */}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
@@ -249,13 +261,20 @@ export default function HomePage(): ReactNode {
               </a>
             </div>
           </div>
-        </section>
+        </motion.section>
 
         {/* Preserved: Active Vacancies Preview (conditional) */}
         {vacancies.length > 0 && <VacanciesPreview vacancies={vacancies} />}
 
         {/* Therapist Talent Pool */}
-        <section id="talent" className="mx-auto max-w-7xl px-6 lg:px-10 py-20">
+        <motion.section
+          id="talent"
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.1 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto max-w-7xl px-6 lg:px-10 py-20"
+        >
           <div className="flex items-end justify-between gap-4 flex-wrap mb-10">
             <div>
               <span className="font-arc-label text-[12px] leading-[16px] tracking-[0.5px] font-semibold uppercase text-[#845EC2]">
@@ -270,8 +289,16 @@ export default function HomePage(): ReactNode {
             </Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {TALENT_PROFILES.map((clinician) => (
-              <div key={clinician.name} className={`rounded-2xl ${clinician.cardBg} p-4`}>
+            {TALENT_PROFILES.map((clinician, idx) => (
+              <motion.div
+                key={clinician.name}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.1 }}
+                transition={{ duration: 0.35, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
+                whileHover={{ y: -4 }}
+                className={`rounded-2xl ${clinician.cardBg} p-4 transition-shadow hover:shadow-md`}
+              >
                 <img
                   src={clinician.image}
                   alt={clinician.name}
@@ -283,13 +310,20 @@ export default function HomePage(): ReactNode {
                 <p className="text-[14px] leading-[22px] text-[#44474D]">
                   {clinician.credential}
                 </p>
-              </div>
+              </motion.div>
             ))}
           </div>
-        </section>
+        </motion.section>
 
         {/* How It Works */}
-        <section id="process" className="mx-auto max-w-7xl px-6 lg:px-10 pb-20">
+        <motion.section
+          id="process"
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto max-w-7xl px-6 lg:px-10 pb-20"
+        >
           <div className="rounded-2xl border border-[#D8DCE3] p-10 grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div>
               <span className="font-arc-display text-[28px] leading-[34px] font-extrabold text-[#00658E]">
@@ -316,7 +350,7 @@ export default function HomePage(): ReactNode {
               </p>
             </div>
           </div>
-        </section>
+        </motion.section>
 
         {/* Preserved: Partner Centres & Testimonials (conditional) */}
         {(partnerCentres.length > 0 || testimonials.length > 0) && (
@@ -327,7 +361,13 @@ export default function HomePage(): ReactNode {
         )}
 
         {/* Preserved: Recruitment Partner Program Section (styled with Brand-Arc theme colors & fonts) */}
-        <section className="mx-auto max-w-7xl px-6 lg:px-10 pb-20">
+        <motion.section
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto max-w-7xl px-6 lg:px-10 pb-20"
+        >
           <div className="bg-[#FAF7F2] border border-[#D8DCE3] rounded-2xl p-8 md:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
             <div className="flex flex-col gap-4 max-w-2xl text-left">
               <span className="w-fit bg-[#E5F3FF] text-[#00658E] border border-[#1FA2DF]/30 rounded-full px-3 py-1 font-arc-label text-[12px] leading-[16px] tracking-[0.5px] font-semibold uppercase">
@@ -351,10 +391,17 @@ export default function HomePage(): ReactNode {
               </button>
             </div>
           </div>
-        </section>
+        </motion.section>
 
         {/* Dark Navy Mission, Vision, Promise, Legacy Band */}
-        <section id="mission" className="bg-[#152238] text-[#F8FAFC] py-20">
+        <motion.section
+          id="mission"
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.12 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="bg-[#152238] text-[#F8FAFC] py-20"
+        >
           <div className="mx-auto max-w-7xl px-6 lg:px-10">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-14">
               <div>
@@ -399,7 +446,7 @@ export default function HomePage(): ReactNode {
               </Link>
             </div>
           </div>
-        </section>
+        </motion.section>
       </main>
 
       <footer className="bg-[#0E1C31] py-6 text-center text-[14px] leading-[22px] text-[#CBD5E1]">
