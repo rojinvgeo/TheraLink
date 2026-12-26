@@ -764,4 +764,85 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await expect(page.getByText('Featured', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Express Interest/i })).toBeVisible();
   });
+
+  test('Services Page Executive Split redesign and extended Brand-Arc SiteFooter render on live site', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${LIVE_URL}/services`, { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByRole('heading', { name: /Recruitment & Placement Solutions/i })).toBeVisible({ timeout: 15000 });
+
+    const heroImg = page.getByAltText(/Clinic director and recruitment advisor/i);
+    await expect(heroImg).toBeVisible();
+    await expect
+      .poll(() => heroImg.evaluate((el: HTMLImageElement) => el.naturalWidth), { timeout: 15000 })
+      .toBeGreaterThan(0);
+
+    for (const metric of ['1,400+', '42 States', '48 Hours', '100% Vetted']) {
+      await expect(page.getByText(metric, { exact: true })).toBeVisible({ timeout: 10000 });
+    }
+
+    const pillarGrid = page.locator('#services-grid article');
+    await pillarGrid.first().scrollIntoViewIfNeeded();
+    await expect
+      .poll(async () => {
+        const positions = await pillarGrid.evaluateAll((cards) =>
+          cards.map((card) => ({
+            h3Top: Math.round(card.querySelector('h3')!.getBoundingClientRect().top),
+            pTop: Math.round(card.querySelector('p')!.getBoundingClientRect().top),
+            ulTop: Math.round(card.querySelector('ul')!.getBoundingClientRect().top),
+            btnTop: Math.round(card.querySelector('button')!.getBoundingClientRect().top),
+          }))
+        );
+        return Math.max(
+          ...(['h3Top', 'pTop', 'ulTop', 'btnTop'] as const).map((key) => {
+            const vals = positions.map((pos) => pos[key]);
+            return Math.max(...vals) - Math.min(...vals);
+          })
+        );
+      })
+      .toBeLessThanOrEqual(1);
+
+    await expect(page.getByRole('heading', { name: /Not sure where to begin\?/i })).toBeVisible();
+    await expect(page.locator('#triage').getByRole('button', { name: /Start Inquiry/i })).toBeVisible();
+
+    const footer = page.locator('footer');
+    await footer.scrollIntoViewIfNeeded();
+    await expect(footer.getByText('Our Mission')).toBeVisible();
+    await expect(footer.getByRole('link', { name: /Connect With TheraLink/i })).toBeVisible();
+    await expect(footer.getByText(/B2B & B2C Hiring Solutions \| Therapist Talent Pool/i)).toBeVisible();
+    await expect(footer.getByRole('heading', { name: /Quick Links/i })).toHaveCount(0);
+  });
+
+  test('Organizations Page Brand-Arc redesign renders cleanly on live site', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${LIVE_URL}/for-organizations`, { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByText('For Healthcare & Educational Providers')).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByRole('heading', { name: /Therapist Staffing & Recruitment Support/i })
+    ).toBeVisible();
+
+    for (const title of [
+      'Sourcing Qualified Specialists',
+      'Screening Friction',
+      'Onboarding Lag',
+      'Verified Talent Pool',
+      'Reduced Placement Timelines',
+      'Flexible Staffing Terms',
+    ]) {
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    }
+
+    await expect(
+      page.getByRole('heading', { name: /Need specialized therapy talent\?/i })
+    ).toBeVisible();
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(hasOverflow).toBe(false);
+
+    await page.getByRole('button', { name: /Request Hiring Support/i }).first().click();
+    await expect(page).toHaveURL(/\/contact\?type=organization/);
+  });
 });
