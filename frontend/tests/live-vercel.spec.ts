@@ -703,4 +703,31 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await expect(page.getByText('order_live_133')).toBeVisible();
     await expect(page.getByText('Cloud Hosting')).toBeVisible();
   });
+
+  test('renders Brand-Arc homepage, recruitment partner section, and unified navbar dropdowns across pages', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const res = await page.goto(LIVE_URL, { waitUntil: 'domcontentloaded' });
+    expect(res?.status()).toBeLessThan(400);
+
+    await expect(page.getByRole('heading', { name: /One Connection\.\s*Infinite Impact\./i })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'B2B HIRING', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Clinicians ready to connect' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Become a TheraLink Recruitment Partner' })).toBeVisible();
+
+    // Navigate via Connect Today and verify unified Brand-Arc navbar + dropdowns on /contact
+    await page.locator('header').getByRole('link', { name: 'Connect Today' }).click();
+    await expect(page).toHaveURL(/\/contact$/);
+
+    await page.locator('header').getByRole('button', { name: 'Solutions' }).click();
+    await expect(page.locator('header').getByRole('link', { name: 'For Organizations' })).toBeVisible();
+    await expect(page.locator('header').getByRole('link', { name: 'For Referral Partners' })).toBeVisible();
+
+    await page.locator('header').getByRole('button', { name: 'Company' }).click();
+    await expect(page.locator('header').getByRole('link', { name: 'About' })).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
 });
