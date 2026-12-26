@@ -43,7 +43,7 @@ export function VacanciesPreview({ vacancies }: VacanciesPreviewProps): ReactNod
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.12 }}
       transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-      className="bg-[#FAF7F2] border-y border-[#D8DCE3] py-20"
+      className="bg-white border-b border-[#D8DCE3] py-20"
     >
       <div className="mx-auto max-w-7xl px-6 lg:px-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
@@ -86,7 +86,7 @@ export function VacanciesPreview({ vacancies }: VacanciesPreviewProps): ReactNod
                 >
                   <Link
                     to={`/contact?type=therapist&vacancy=${vacancy.slug}`}
-                    className="group block rounded-2xl bg-white border border-[#D8DCE3] p-7 hover:border-[#152238] hover:shadow-md transition-all no-underline"
+                    className="group block rounded-2xl bg-[#FAF7F2] border border-[#D8DCE3] p-7 hover:border-[#152238] hover:shadow-md transition-all no-underline"
                   >
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div>

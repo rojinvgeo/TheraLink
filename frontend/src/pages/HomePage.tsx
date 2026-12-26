@@ -303,19 +303,23 @@ export default function HomePage(): ReactNode {
                 viewport={{ once: true, amount: 0.1 }}
                 transition={{ duration: 0.35, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
                 whileHover={{ y: -4 }}
-                className={`rounded-2xl ${clinician.cardBg} p-4 transition-shadow hover:shadow-md`}
               >
-                <img
-                  src={clinician.image}
-                  alt={clinician.name}
-                  className="h-60 w-full rounded-xl object-cover mb-4"
-                />
-                <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238]">
-                  {clinician.name}
-                </h3>
-                <p className="text-[14px] leading-[22px] text-[#44474D]">
-                  {clinician.credential}
-                </p>
+                <Link
+                  to="/for-therapists"
+                  className={`block rounded-2xl ${clinician.cardBg} border border-transparent hover:border-[#D8DCE3] p-4 transition-all hover:shadow-md no-underline`}
+                >
+                  <img
+                    src={clinician.image}
+                    alt={clinician.name}
+                    className="h-60 w-full rounded-xl object-cover mb-4"
+                  />
+                  <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238]">
+                    {clinician.name}
+                  </h3>
+                  <p className="text-[14px] leading-[22px] text-[#44474D]">
+                    {clinician.credential}
+                  </p>
+                </Link>
               </motion.div>
             ))}
           </div>
@@ -366,7 +370,7 @@ export default function HomePage(): ReactNode {
           </div>
         )}
 
-        {/* Preserved: Recruitment Partner Program Section (styled with Brand-Arc theme colors & fonts) */}
+        {/* Preserved: Recruitment Partner Program Section (Executive Value Split UI) */}
         <motion.section
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -374,28 +378,86 @@ export default function HomePage(): ReactNode {
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
           className="mx-auto max-w-7xl px-6 lg:px-10 pb-20"
         >
-          <div className="relative bg-[#FAF7F2] border border-[#D8DCE3] rounded-2xl p-8 md:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+          <div className="relative rounded-3xl bg-[#FAF7F2] border border-[#D8DCE3] p-8 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             <BorderBeam colorFrom="#845EC2" colorTo="#1FA2DF" duration={10} borderWidth={1.5} />
-            <div className="flex flex-col gap-4 max-w-2xl text-left">
-              <span className="w-fit bg-[#E5F3FF] text-[#00658E] border border-[#1FA2DF]/30 rounded-full px-3 py-1 font-arc-label text-[12px] leading-[16px] tracking-[0.5px] font-semibold uppercase">
+            {/* Left 7 Cols: Value Proposition & Action */}
+            <div className="lg:col-span-7">
+              <div className="flex items-center gap-2 mb-4" aria-hidden="true">
+                <span className="h-1.5 w-6 rounded-full bg-[#1FA2DF]" />
+                <span className="h-1.5 w-6 rounded-full bg-[#F5A623]" />
+                <span className="h-1.5 w-6 rounded-full bg-[#845EC2]" />
+                <span className="h-1.5 w-6 rounded-full bg-[#F2543D]" />
+              </div>
+              <span className="font-arc-label text-[12px] leading-[16px] font-semibold uppercase tracking-[0.5px] text-[#00658E]">
                 Partnership Program
               </span>
-              <h2 className="font-arc-display text-[28px] md:text-[36px] leading-tight font-bold text-[#152238]">
+              <h2 className="font-arc-display text-[32px] lg:text-[40px] leading-[46px] tracking-[-0.75px] font-extrabold text-[#152238] mt-2 text-balance">
                 Become a TheraLink Recruitment Partner
               </h2>
-              <p className="font-arc-body text-[16px] leading-[26px] text-[#44474D]">
-                Streamline your healthcare staffing. Access a verified pool of speech, occupational, physical, and behavioral therapy specialists. We manage sourcing, pre-screening, and credential verification details so you can focus on patient care.
+              <p className="text-[16px] leading-[26px] text-[#44474D] mt-4 max-w-xl text-pretty">
+                Streamline your healthcare staffing with direct access to pre-vetted SLP, OT, PT, and BCBA clinicians. We handle sourcing, primary-source verification, and credentialing so your clinical leaders can focus on patient care.
               </p>
+              <div className="mt-8 flex flex-wrap items-center gap-5">
+                <button
+                  type="button"
+                  onClick={() => navigate('/recruitment-partner-plan')}
+                  className="rounded-full bg-[#152238] px-7 py-3.5 font-arc-label text-[15px] leading-[20px] font-semibold text-[#F8FAFC] hover:bg-[#0E1C31] transition-colors cursor-pointer"
+                >
+                  Become a Recruitment Partner
+                </button>
+                <Link
+                  to="/contact"
+                  className="inline-flex items-center gap-2 font-arc-label text-[15px] leading-[20px] font-semibold text-[#152238] hover:text-[#00658E] transition-colors no-underline"
+                >
+                  Request Partner Brief{' '}
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+                </Link>
+              </div>
             </div>
 
-            <div className="flex-shrink-0 w-full lg:w-auto">
-              <button
-                type="button"
-                onClick={() => navigate('/recruitment-partner-plan')}
-                className="w-full lg:w-auto min-w-[240px] rounded-full bg-[#152238] px-7 py-3.5 font-arc-label text-[15px] leading-[20px] font-semibold text-[#F8FAFC] hover:bg-[#0E1C31] transition-colors cursor-pointer"
-              >
-                Become a Recruitment Partner
-              </button>
+            {/* Right 5 Cols: Three Executive Proof Points */}
+            <div className="lg:col-span-5 rounded-2xl bg-white border border-[#D8DCE3] p-8 divide-y divide-[#D8DCE3]">
+              <div className="pb-5 flex items-start gap-4">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E5F3FF] text-[#00658E]">
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">schedule</span>
+                </span>
+                <div>
+                  <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238]">
+                    48-Hour Curated Shortlists
+                  </h3>
+                  <p className="text-[14px] leading-[22px] text-[#44474D] mt-1">
+                    Receive matched, interview-ready clinicians within two business days.
+                  </p>
+                </div>
+              </div>
+
+              <div className="py-5 flex items-start gap-4">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F8F5] text-[#00658E]">
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">verified_user</span>
+                </span>
+                <div>
+                  <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238]">
+                    Primary-Source Verified
+                  </h3>
+                  <p className="text-[14px] leading-[22px] text-[#44474D] mt-1">
+                    Active state licensure, background checks, and clinical peer screening complete.
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-5 flex items-start gap-4">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF6E5] text-[#152238]">
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">handshake</span>
+                </span>
+                <div>
+                  <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238]">
+                    90-Day Placement Guarantee
+                  </h3>
+                  <p className="text-[14px] leading-[22px] text-[#44474D] mt-1">
+                    Zero-risk replacement coverage and dedicated retention check-ins.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </motion.section>
@@ -412,13 +474,13 @@ export default function HomePage(): ReactNode {
           <div className="mx-auto max-w-7xl px-6 lg:px-10">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-14">
               <div>
-                <p className="font-arc-display font-bold text-[#845EC2] mb-2">Our Mission</p>
+                <p className="font-arc-display font-bold text-[#B794F4] mb-2">Our Mission</p>
                 <p className="text-[14px] leading-[22px] text-[#CBD5E1]">
                   To connect the right therapist with the right opportunity for a better tomorrow.
                 </p>
               </div>
               <div>
-                <p className="font-arc-display font-bold text-[#F2543D] mb-2">Our Vision</p>
+                <p className="font-arc-display font-bold text-[#FF7A66] mb-2">Our Vision</p>
                 <p className="text-[14px] leading-[22px] text-[#CBD5E1]">
                   To be the global leader in therapy recruitment and talent innovation.
                 </p>
