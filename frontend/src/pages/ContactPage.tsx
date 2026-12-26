@@ -245,33 +245,35 @@ export default function ContactPage(): ReactNode {
         </div>
 
         {/* Vertical Timeline */}
-        <div className="space-y-4 pt-6 border-t border-[#D8DCE3]">
-          <p className="font-['Plus_Jakarta_Sans'] text-xs font-bold uppercase tracking-wider text-[#152238] m-0">
+        <div className="pt-6 border-t border-[#D8DCE3]">
+          <p className="font-['Plus_Jakarta_Sans'] text-xs font-bold uppercase tracking-wider text-[#152238] mb-5">
             Placement Timelines
           </p>
-          <div className="flex items-start gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1FA2DF] text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold">
-              1
-            </span>
-            <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
-              <strong className="text-[#152238]">Submit Details:</strong> Logged securely with our coordination desk.
-            </p>
-          </div>
-          <div className="flex items-start gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F5A623] text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold">
-              2
-            </span>
-            <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
-              <strong className="text-[#152238]">Network Match:</strong> Reviewed within 1–2 business days.
-            </p>
-          </div>
-          <div className="flex items-start gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#14B8A6] text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold">
-              3
-            </span>
-            <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
-              <strong className="text-[#152238]">Direct Follow-up:</strong> Via your preferred email or phone.
-            </p>
+          <div className="space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1FA2DF] text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold">
+                1
+              </span>
+              <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
+                <strong className="text-[#152238]">Submit Details:</strong> Logged securely with our coordination desk.
+              </p>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F5A623] text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold">
+                2
+              </span>
+              <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
+                <strong className="text-[#152238]">Network Match:</strong> Reviewed within 1–2 business days.
+              </p>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#14B8A6] text-[#0E1C31] font-['Plus_Jakarta_Sans'] text-xs font-bold">
+                3
+              </span>
+              <p className="font-['Mulish'] text-xs text-[#44474D] leading-relaxed m-0">
+                <strong className="text-[#152238]">Direct Follow-up:</strong> Via your preferred email or phone.
+              </p>
+            </div>
           </div>
         </div>
 
