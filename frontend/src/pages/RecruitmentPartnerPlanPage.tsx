@@ -1,17 +1,16 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Clock, 
-  CreditCard, 
-  Briefcase, 
-  Building2, 
+import {
+  Clock,
+  CreditCard,
+  Briefcase,
+  Building2,
   CheckCircle,
   User,
   ClipboardList,
   CheckCircle2,
-  ChevronRight
+  ArrowRight,
 } from 'lucide-react';
-import { Card, Button } from '../components/ui';
 import { motion } from 'framer-motion';
 
 export default function RecruitmentPartnerPlanPage(): ReactNode {
@@ -22,120 +21,180 @@ export default function RecruitmentPartnerPlanPage(): ReactNode {
   };
 
   const benefits = [
-    { text: '3 Years Validity', icon: <Clock size={16} /> },
-    { text: 'One-time Payment', icon: <CreditCard size={16} /> },
-    { text: 'Access to Opportunities', icon: <Briefcase size={16} /> },
-    { text: 'Partner Dashboard', icon: <Building2 size={16} /> },
-    { text: 'Dedicated Support', icon: <CheckCircle size={16} /> },
+    {
+      text: '3 Years Validity',
+      icon: <Clock size={18} />,
+      iconBoxClass: 'bg-[#E5F3FF] text-[#00658E]',
+      cardClass: 'bg-white',
+    },
+    {
+      text: 'One-time Payment',
+      icon: <CreditCard size={18} />,
+      iconBoxClass: 'bg-[#FFF6E5] text-[#152238]',
+      cardClass: 'bg-white',
+    },
+    {
+      text: 'Access to Opportunities',
+      icon: <Briefcase size={18} />,
+      iconBoxClass: 'bg-[#F3EFFB] text-[#573093]',
+      cardClass: 'bg-white',
+    },
+    {
+      text: 'Partner Dashboard',
+      icon: <Building2 size={18} />,
+      iconBoxClass: 'bg-[#FFEBE8] text-[#152238]',
+      cardClass: 'bg-white',
+    },
+    {
+      text: 'Dedicated Support',
+      icon: <CheckCircle size={18} />,
+      iconBoxClass: 'bg-[#E6F8F5] text-[#0D9488]',
+      cardClass: 'sm:col-span-2 bg-[#FAF7F2]',
+    },
   ];
 
   const steps = [
-    { title: 'Create Account', icon: <User size={24} /> },
-    { title: 'Complete Details', icon: <ClipboardList size={24} /> },
-    { title: 'Make Payment', icon: <CreditCard size={24} /> },
-    { title: 'Start Working', icon: <CheckCircle2 size={24} /> }
+    {
+      title: 'Create Account',
+      icon: <User size={22} />,
+      iconBoxClass: 'bg-[#E5F3FF] text-[#00658E]',
+    },
+    {
+      title: 'Complete Details',
+      icon: <ClipboardList size={22} />,
+      iconBoxClass: 'bg-[#FFF6E5] text-[#152238]',
+    },
+    {
+      title: 'Make Payment',
+      icon: <CreditCard size={22} />,
+      iconBoxClass: 'bg-[#F3EFFB] text-[#573093]',
+    },
+    {
+      title: 'Start Working',
+      icon: <CheckCircle2 size={22} />,
+      iconBoxClass: 'bg-[#E6F8F5] text-[#0D9488]',
+    },
   ];
 
   return (
-    <div className="flex flex-col gap-16 md:gap-24 relative overflow-hidden text-left max-w-5xl mx-auto px-4 py-8">
-      
-      {/* Background ambient radial glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-[300px] bg-[radial-gradient(ellipse_at_top,_var(--color-brand-blue-tint)_0%,rgba(255,255,255,0)_70%)] pointer-events-none -z-10" />
-
+    <div className="flex flex-col gap-14 pb-4">
       {/* 1. HERO & PRICING SPLIT SECTION */}
-      <div className="flex flex-col lg:flex-row items-center gap-12 lg:gap-16 py-8">
-        
+      <section className="py-6 lg:py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
         {/* Left Column: Heading and Benefits */}
-        <motion.div 
-          initial={{ opacity: 0, x: -20 }}
+        <motion.div
+          initial={{ opacity: 0, x: -18 }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5 }}
-          className="flex-1 flex flex-col gap-6 text-left"
+          transition={{ duration: 0.45 }}
+          className="lg:col-span-7 flex flex-col text-left"
         >
-          <h1 className="text-4xl md:text-5xl font-display font-extrabold text-slate-900 leading-tight">
-            Become a<br />Recruitment Partner
+          <div className="flex items-center gap-1.5 mb-4" aria-hidden="true">
+            <span className="h-1 w-5 rounded-full bg-[#1FA2DF]" />
+            <span className="h-1 w-5 rounded-full bg-[#F5A623]" />
+            <span className="h-1 w-5 rounded-full bg-[#845EC2]" />
+            <span className="h-1 w-5 rounded-full bg-[#F2543D]" />
+          </div>
+
+          <h1 className="font-['Urbanist'] text-4xl sm:text-5xl leading-tight font-extrabold text-[#152238] text-balance m-0">
+            Become a
+            <br />
+            <span className="text-[#00658E]">Recruitment Partner</span>
           </h1>
-          <p className="text-base md:text-lg text-slate-600 leading-relaxed max-w-lg">
+          <p className="font-['Mulish'] text-base sm:text-lg text-[#44474D] mt-4 leading-relaxed max-w-2xl text-pretty m-0">
             Join TheraLink’s partner network and expand your reach. Our partners enjoy exclusive benefits and long-term opportunities.
           </p>
 
-          <div className="flex flex-col gap-4 mt-2">
-            {benefits.map((benefit, idx) => (
-              <div key={idx} className="flex items-center gap-3.5">
-                <div className="w-8 h-8 rounded-full bg-teal-50 text-accent-teal flex items-center justify-center flex-shrink-0 shadow-xs" style={{ backgroundColor: 'var(--color-accent-teal-tint)', color: 'var(--color-accent-teal)' }}>
+          <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {benefits.map((benefit) => (
+              <div
+                key={benefit.text}
+                className={`flex items-center gap-3.5 rounded-2xl border border-[#D8DCE3] p-3.5 ${benefit.cardClass}`}
+              >
+                <span
+                  className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${benefit.iconBoxClass}`}
+                >
                   {benefit.icon}
-                </div>
-                <span className="font-semibold text-slate-700 text-sm md:text-base">{benefit.text}</span>
+                </span>
+                <span className="font-['Urbanist'] font-bold text-[#152238] text-sm md:text-base">
+                  {benefit.text}
+                </span>
               </div>
             ))}
           </div>
         </motion.div>
 
-        {/* Right Column: Pricing Card */}
-        <motion.div 
-          initial={{ opacity: 0, x: 20 }}
+        {/* Right Column: Deep Navy Membership Card */}
+        <motion.div
+          initial={{ opacity: 0, x: 18 }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5 }}
-          className="w-full lg:w-96 flex-shrink-0 flex justify-center"
+          transition={{ duration: 0.45 }}
+          className="lg:col-span-5"
         >
-          <Card className="w-full bg-white border border-slate-100 rounded-2xl p-10 shadow-md hover:shadow-lg transition-all duration-300 text-center flex flex-col items-center gap-6">
-            <div>
-              <p className="text-slate-500 font-medium text-xs uppercase tracking-wider">Recruitment Partner Plan</p>
-              <h2 className="text-5xl font-black text-slate-900 font-display mt-3 mb-1">₹2,500</h2>
-              <p className="text-accent-teal font-bold text-sm tracking-wide mt-2" style={{ color: 'var(--color-accent-teal)' }}>3 Years Validity</p>
-            </div>
-            
-            <hr className="w-full border-slate-100" />
+          <div className="rounded-3xl bg-[#152238] text-[#F8FAFC] p-8 sm:p-10 border border-[#334155] text-center flex flex-col items-center">
+            <span className="inline-flex items-center rounded-full bg-[#1FA2DF] px-3.5 py-1 font-['Plus_Jakarta_Sans'] text-xs font-bold uppercase tracking-wider text-[#0E1C31]">
+              Recruitment Partner Plan
+            </span>
 
-            <Button 
-              variant="teal" 
+            <div className="mt-6 pb-6 border-b border-[#334155] w-full">
+              <h2 className="font-['Urbanist'] text-5xl font-extrabold text-[#F8FAFC] tabular-nums m-0">
+                ₹2,500
+              </h2>
+              <p className="font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#14B8A6] tracking-wide mt-2 m-0">
+                3 Years Validity
+              </p>
+            </div>
+
+            <button
+              type="button"
               onClick={handleGetStarted}
-              className="w-full py-3.5 font-bold shadow-md hover:shadow-lg transition-all duration-300 rounded-xl"
-              style={{ 
-                justifyContent: 'center'
-              }}
+              className="mt-7 w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#F5A623] hover:bg-[#e59819] px-7 py-3.5 font-['Plus_Jakarta_Sans'] text-[15px] font-bold text-[#0E1C31] transition-colors cursor-pointer border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
             >
               Get Started Now
-            </Button>
-          </Card>
+              <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          </div>
         </motion.div>
-      </div>
+      </section>
 
-      {/* 2. HOW IT WORKS SECTION */}
-      <motion.section 
-        initial={{ opacity: 0, y: 25 }}
+      {/* 2. HOW IT WORKS ON WARM CREAM */}
+      <motion.section
+        initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="flex flex-col gap-12 text-center pt-8 border-t border-slate-100"
+        viewport={{ once: true, amount: 0.1 }}
+        transition={{ duration: 0.45, ease: 'easeOut' }}
+        className="relative left-1/2 -translate-x-1/2 w-screen bg-[#FAF7F2] border-y border-[#D8DCE3] py-14"
       >
-        <div>
-          <h2 className="font-display text-3xl font-extrabold text-slate-900">How It Works</h2>
-        </div>
-
-        <div className="flex flex-col lg:flex-row justify-between items-center lg:items-start gap-8 lg:gap-4 max-w-4xl mx-auto w-full">
-          {steps.map((step, idx) => (
-            <div key={idx} className="flex flex-col lg:flex-row items-center lg:items-start gap-4 lg:gap-2 flex-1 w-full">
-              
-              {/* Step circle */}
-              <div className="flex flex-col items-center flex-1">
-                <div className="w-16 h-16 rounded-full bg-teal-50 text-accent-teal flex items-center justify-center shadow-xs border border-teal-100/50" style={{ backgroundColor: 'var(--color-accent-teal-tint)', color: 'var(--color-accent-teal)' }}>
-                  {step.icon}
-                </div>
-                <h4 className="font-bold text-slate-800 text-sm md:text-base mt-4 whitespace-nowrap">{step.title}</h4>
-              </div>
-
-              {/* Arrow spacer between steps */}
-              {idx < steps.length - 1 && (
-                <div className="hidden lg:block text-slate-400 mt-5 self-start pt-1 px-2">
-                  <ChevronRight size={20} />
-                </div>
-              )}
+        <div className="mx-auto max-w-[1200px] px-6">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <div className="inline-flex items-center gap-1.5 mb-3" aria-hidden="true">
+              <span className="h-1 w-5 rounded-full bg-[#1FA2DF]" />
+              <span className="h-1 w-5 rounded-full bg-[#F5A623]" />
+              <span className="h-1 w-5 rounded-full bg-[#845EC2]" />
+              <span className="h-1 w-5 rounded-full bg-[#F2543D]" />
             </div>
-          ))}
+            <h2 className="font-['Urbanist'] text-3xl lg:text-4xl font-extrabold text-[#152238] m-0">
+              How It Works
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+            {steps.map((step) => (
+              <div
+                key={step.title}
+                className="rounded-2xl bg-white border border-[#D8DCE3] p-6 flex flex-col items-center text-center gap-4"
+              >
+                <span
+                  className={`h-12 w-12 rounded-full flex items-center justify-center shrink-0 ${step.iconBoxClass}`}
+                >
+                  {step.icon}
+                </span>
+                <h4 className="font-['Urbanist'] font-bold text-[#152238] text-base m-0">
+                  {step.title}
+                </h4>
+              </div>
+            ))}
+          </div>
         </div>
       </motion.section>
-
     </div>
   );
 }

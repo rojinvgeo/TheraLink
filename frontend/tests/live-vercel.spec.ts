@@ -913,4 +913,41 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await page.getByRole('button', { name: /Create Therapist Account/i }).click();
     await expect(page).toHaveURL(/\/therapist\/register/);
   });
+
+  test('Recruitment Partner Plan Page Brand-Arc redesign renders cleanly on live site', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${LIVE_URL}/recruitment-partner-plan`, { waitUntil: 'domcontentloaded' });
+
+    await expect(
+      page.getByRole('heading', { name: /Become a\s*Recruitment Partner/i })
+    ).toBeVisible({ timeout: 15000 });
+
+    for (const benefit of [
+      '3 Years Validity',
+      'One-time Payment',
+      'Access to Opportunities',
+      'Partner Dashboard',
+      'Dedicated Support',
+    ]) {
+      await expect(page.getByText(benefit).first()).toBeVisible();
+    }
+
+    await expect(page.getByText('Recruitment Partner Plan')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '₹2,500' })).toBeVisible();
+
+    await expect(page.getByRole('heading', { name: 'How It Works' })).toBeVisible();
+    for (const step of ['Create Account', 'Complete Details', 'Make Payment', 'Start Working']) {
+      await expect(page.getByRole('heading', { name: step })).toBeVisible();
+    }
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(hasOverflow).toBe(false);
+
+    await page.getByRole('button', { name: /Get Started Now/i }).click();
+    await expect(page).toHaveURL(/\/partner\/register/);
+  });
 });
