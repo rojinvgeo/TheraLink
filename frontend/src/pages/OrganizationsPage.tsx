@@ -163,7 +163,7 @@ export default function OrganizationsPage(): ReactNode {
               key={item.title}
               initial={{ opacity: 0, y: 15 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-50px' }}
+              viewport={{ once: true, amount: 0.1 }}
               transition={{ duration: 0.4, delay: idx * 0.08 }}
               className={`rounded-2xl bg-white border border-[#D8DCE3] border-t-4 ${item.topBorderClass} ${item.hoverBorderClass} hover:-translate-y-0.5 hover:shadow-md transition-all p-7 flex flex-col gap-4 h-full`}
             >
@@ -189,7 +189,7 @@ export default function OrganizationsPage(): ReactNode {
       <motion.section
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-50px' }}
+        viewport={{ once: true, amount: 0.1 }}
         transition={{ duration: 0.45 }}
         className="rounded-3xl bg-[#FAF7F2] border border-[#D8DCE3] p-7 sm:p-8 lg:p-10 flex flex-col gap-6"
       >
@@ -224,7 +224,7 @@ export default function OrganizationsPage(): ReactNode {
       <motion.section
         initial={{ opacity: 0, scale: 0.98 }}
         whileInView={{ opacity: 1, scale: 1 }}
-        viewport={{ once: true, margin: '-50px' }}
+        viewport={{ once: true, amount: 0.1 }}
         transition={{ duration: 0.4 }}
         className="rounded-3xl bg-[#152238] border border-[#D8DCE3] px-7 py-9 sm:px-10 sm:py-10 text-center flex flex-col items-center gap-4 relative overflow-hidden"
       >

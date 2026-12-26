@@ -78,36 +78,41 @@ export default function TherapistsPage(): ReactNode {
               <p className="font-['Mulish'] text-base sm:text-lg text-[#CBD5E1] mt-4 leading-relaxed max-w-[650px] text-pretty m-0">
                 Are you a licensed occupational therapist, physical therapist, speech-language pathologist, or behavioral specialist? Connect with TheraLink to discover rewarding placements.
               </p>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => navigate('/therapist/register')}
-                  className="rounded-full bg-[#F5A623] hover:bg-[#e59819] px-7 py-3.5 font-['Plus_Jakarta_Sans'] text-[15px] font-bold text-[#0E1C31] inline-flex items-center gap-2 transition-colors cursor-pointer border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
-                >
-                  Create Therapist Account
-                  <ArrowRight size={17} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/therapist/login')}
-                  className="rounded-full border border-white/30 hover:bg-white/10 hover:border-[#85CFFF] px-6 py-3.5 font-['Plus_Jakarta_Sans'] text-[15px] font-semibold text-[#F8FAFC] transition-colors cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
-                >
-                  Therapist Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/vacancies')}
-                  className="rounded-full border border-white/30 hover:bg-white/10 hover:border-[#85CFFF] px-6 py-3.5 font-['Plus_Jakarta_Sans'] text-[15px] font-semibold text-[#F8FAFC] transition-colors cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
-                >
-                  View Open Vacancies
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/contact?type=therapist')}
-                  className="px-4 py-3 font-['Plus_Jakarta_Sans'] text-[15px] font-semibold text-[#CBD5E1] hover:text-white transition-colors cursor-pointer bg-transparent border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
-                >
-                  Join the Talent Pool
-                </button>
+              <div className="mt-8 flex flex-col gap-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/therapist/register')}
+                    className="rounded-full bg-[#F5A623] hover:bg-[#e59819] px-7 py-3.5 font-['Plus_Jakarta_Sans'] text-[15px] font-bold text-[#0E1C31] inline-flex items-center gap-2 transition-colors cursor-pointer border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
+                  >
+                    Create Therapist Account
+                    <ArrowRight size={17} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/vacancies')}
+                    className="rounded-full border border-white/30 hover:bg-white/10 hover:border-[#85CFFF] px-6 py-3.5 font-['Plus_Jakarta_Sans'] text-[15px] font-semibold text-[#F8FAFC] transition-colors cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
+                  >
+                    View Open Vacancies
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-4 text-sm">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/therapist/login')}
+                    className="rounded-full border border-white/20 hover:bg-white/10 hover:border-[#85CFFF] px-5 py-2 font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#E2E8F0] transition-colors cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
+                  >
+                    Therapist Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/contact?type=therapist')}
+                    className="inline-flex items-center gap-1.5 font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#CBD5E1] hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer bg-transparent border-0 px-1 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
+                  >
+                    Join the Talent Pool
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -155,7 +160,7 @@ export default function TherapistsPage(): ReactNode {
               key={item.title}
               initial={{ opacity: 0, y: 15 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-50px' }}
+              viewport={{ once: true, amount: 0.1 }}
               transition={{ duration: 0.4, delay: idx * 0.08 }}
               className={`rounded-2xl bg-white border border-[#D8DCE3] border-t-4 ${item.topBorderClass} ${item.hoverBorderClass} hover:-translate-y-0.5 hover:shadow-md transition-all p-7 flex flex-col gap-4 h-full`}
             >
@@ -181,7 +186,7 @@ export default function TherapistsPage(): ReactNode {
       <motion.section
         initial={{ opacity: 0, y: 15 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-50px' }}
+        viewport={{ once: true, amount: 0.1 }}
         transition={{ duration: 0.4 }}
         className="rounded-3xl bg-[#FAF7F2] border border-[#D8DCE3] p-7 sm:p-8 lg:p-10 flex flex-col gap-5"
       >
@@ -197,9 +202,11 @@ export default function TherapistsPage(): ReactNode {
           {checklistItems.map((label) => (
             <div
               key={label}
-              className="rounded-2xl bg-white border border-[#D8DCE3] px-5 py-4 flex items-center gap-3 font-['Mulish'] text-sm font-semibold text-[#152238]"
+              className="rounded-2xl bg-white border border-[#D8DCE3] hover:border-[#0D9488]/50 transition-colors px-4 py-4 flex items-center gap-3 font-['Mulish'] text-sm font-semibold text-[#152238]"
             >
-              <CheckCircle size={18} className="text-[#0D9488] shrink-0" aria-hidden="true" />
+              <div className="w-8 h-8 rounded-lg bg-[#F0FDFA] text-[#0D9488] flex items-center justify-center shrink-0">
+                <CheckCircle size={17} aria-hidden="true" />
+              </div>
               <span>{label}</span>
             </div>
           ))}
@@ -210,10 +217,20 @@ export default function TherapistsPage(): ReactNode {
       <motion.section
         initial={{ opacity: 0, scale: 0.98 }}
         whileInView={{ opacity: 1, scale: 1 }}
-        viewport={{ once: true, margin: '-50px' }}
+        viewport={{ once: true, amount: 0.1 }}
         transition={{ duration: 0.4 }}
         className="rounded-3xl bg-[#152238] border border-[#D8DCE3] px-7 py-9 sm:px-10 sm:py-10 text-center flex flex-col items-center gap-4 relative overflow-hidden"
       >
+        <svg
+          className="absolute right-0 top-1/2 -translate-y-1/2 w-[320px] h-[320px] opacity-25 pointer-events-none"
+          viewBox="0 0 320 320"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle cx="240" cy="160" r="140" stroke="#845EC2" strokeWidth="1.5" />
+          <circle cx="240" cy="160" r="100" stroke="#1FA2DF" strokeWidth="1.5" />
+          <circle cx="240" cy="160" r="60" stroke="#0D9488" strokeWidth="1.5" />
+        </svg>
         <h3 className="font-['Urbanist'] text-2xl lg:text-3xl font-extrabold text-[#F8FAFC] m-0 relative z-10">
           Ready to discover placement matches?
         </h3>
