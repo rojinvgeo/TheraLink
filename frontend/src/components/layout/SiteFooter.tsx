@@ -1,89 +1,63 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
-export function SiteFooter(): ReactNode {
+export interface SiteFooterProps {
+  showMissionBand?: boolean;
+}
+
+export function SiteFooter({ showMissionBand = true }: SiteFooterProps): ReactNode {
   return (
-    <footer style={{
-      backgroundColor: 'var(--color-canvas-alt)',
-      borderTop: '1px solid var(--color-border-base)',
-      padding: 'var(--space-12) var(--space-6) var(--space-8)',
-      marginTop: 'auto'
-    }}>
-      <div style={{
-        maxWidth: '1200px',
-        margin: '0 auto',
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-        gap: 'var(--space-8)',
-        marginBottom: 'var(--space-8)'
-      }}>
-        {/* Info Column */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1.1rem' }}>
-            Thera<span style={{ color: 'var(--color-brand-blue)' }}>Link</span>
-          </span>
-          <p style={{ 
-            fontSize: '0.875rem', 
-            color: 'var(--color-text-secondary)',
-            lineHeight: '1.5'
-          }}>
-            TheraLink connects qualified therapists with healthcare organizations and families through recruitment and talent solutions.
-          </p>
-        </div>
+    <footer className="mt-auto bg-[#152238] text-[#F8FAFC]">
+      {showMissionBand && (
+        <div className="mx-auto max-w-7xl px-6 lg:px-10 py-16">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-14">
+            <div>
+              <p className="font-arc-display font-bold text-[#B794F4] mb-2">Our Mission</p>
+              <p className="text-[14px] leading-[22px] text-[#CBD5E1] m-0">
+                To connect the right therapist with the right opportunity for a better tomorrow.
+              </p>
+            </div>
+            <div>
+              <p className="font-arc-display font-bold text-[#FF7A66] mb-2">Our Vision</p>
+              <p className="text-[14px] leading-[22px] text-[#CBD5E1] m-0">
+                To be the global leader in therapy recruitment and talent innovation.
+              </p>
+            </div>
+            <div>
+              <p className="font-arc-display font-bold text-[#F5A623] mb-2">Our Promise</p>
+              <p className="text-[14px] leading-[22px] text-[#CBD5E1] m-0">
+                Quality. Compassion. Integrity. Every connection we make matters.
+              </p>
+            </div>
+            <div>
+              <p className="font-arc-display font-bold text-[#1FA2DF] mb-2">Our Legacy</p>
+              <p className="text-[14px] leading-[22px] text-[#CBD5E1] m-0">
+                Empowering lives. Strengthening communities. Shaping futures.
+              </p>
+            </div>
+          </div>
 
-        {/* Links Column */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <h4 style={{ fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)' }}>Quick Links</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-            <Link to="/" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Home</Link>
-            <Link to="/services" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Services</Link>
-            <Link to="/about" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>About Us</Link>
-            <Link to="/vacancies" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Vacancies</Link>
-            <Link to="/contact" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Contact & Support</Link>
+          <div className="border-t border-[#334155] pt-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div>
+              <h2 className="font-arc-display text-[26px] lg:text-[28px] leading-[34px] font-bold text-[#F8FAFC] m-0">
+                We don&apos;t just fill roles. We build better futures.
+              </h2>
+              <p className="text-[14px] leading-[22px] text-[#CBD5E1] mt-1 mb-0">
+                RECRUIT · CONNECT · TRANSFORM
+              </p>
+            </div>
+            <Link
+              to="/contact"
+              className="rounded-full bg-[#F5A623] px-8 py-4 font-arc-label text-[15px] leading-[20px] font-semibold text-[#0E1C31] hover:bg-[#F5A623]/90 hover:text-[#0E1C31] transition-colors shrink-0"
+            >
+              Connect With TheraLink
+            </Link>
           </div>
         </div>
+      )}
 
-        {/* Paths Column */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <h4 style={{ fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)' }}>Audience Paths</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-            <Link to="/for-organizations" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Organizations</Link>
-            <Link to="/for-families" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Families</Link>
-            <Link to="/for-therapists" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Therapists</Link>
-            <Link to="/recruitment-partner-plan" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>For Referral Partners</Link>
-            <Link to="/career-network" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Career Network</Link>
-            <Link to="/faqs" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>FAQs</Link>
-            <Link to="/blog" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Blog &amp; Articles</Link>
-          </div>
-        </div>
-
-        {/* Legal Column */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <h4 style={{ fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)' }}>Legal</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-            <Link to="/privacy-policy" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Privacy Policy</Link>
-            <Link to="/terms-and-conditions" style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>Terms and Conditions</Link>
-          </div>
-        </div>
-      </div>
-
-      <hr style={{ border: 'none', borderTop: '1px solid var(--color-border-base)', marginBottom: 'var(--space-6)' }} />
-
-      <div style={{
-        maxWidth: '1200px',
-        margin: '0 auto',
-        display: 'flex',
-        flexWrap: 'wrap',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: 'var(--space-4)',
-        fontSize: '0.8rem',
-        color: 'var(--color-text-muted)'
-      }}>
-        <p style={{ maxWidth: '600px', lineHeight: '1.4' }}>
-          Disclaimer: TheraLink is a recruiter and placement partner, connecting qualified specialists. We do not provide clinical therapy directly.
-        </p>
-        <p>© 2026 TheraLink Inc. All rights reserved.</p>
+      <div className="bg-[#0E1C31] py-6 text-center text-[14px] leading-[22px] text-[#CBD5E1] px-6">
+        B2B &amp; B2C Hiring Solutions | Therapist Talent Pool | Verified. Trusted. Transformative.
       </div>
     </footer>
   );
