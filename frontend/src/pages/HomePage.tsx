@@ -106,33 +106,147 @@ export default function HomePage(): ReactNode {
           </div>
         </motion.section>
 
-        {/* 5 Brand Pillars Strip */}
-        <section id="services" className="bg-[#FAF7F2] border-y border-[#D8DCE3] py-16">
-          <div className="mx-auto max-w-7xl px-6 lg:px-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 text-center">
-            <div className="flex flex-col items-center gap-2">
-              <span className="material-symbols-outlined text-[#1FA2DF] text-[32px]" aria-hidden="true">domain</span>
-              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#00658E]">B2B HIRING</h2>
-              <p className="text-[14px] leading-[22px] text-[#44474D]">Find the right therapists for your organization</p>
+        {/* 5 Brand Pillars Section */}
+        <section id="services" className="bg-[#FAF7F2] border-y border-[#D8DCE3] py-20">
+          <div className="mx-auto max-w-7xl px-6 lg:px-10">
+            {/* Header with Signature 4-Color Brand Arc */}
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+              <div className="max-w-2xl">
+                <div className="flex items-center gap-2 mb-3" aria-hidden="true">
+                  <span className="h-1.5 w-7 rounded-full bg-[#1FA2DF]" />
+                  <span className="h-1.5 w-7 rounded-full bg-[#F5A623]" />
+                  <span className="h-1.5 w-7 rounded-full bg-[#845EC2]" />
+                  <span className="h-1.5 w-7 rounded-full bg-[#F2543D]" />
+                </div>
+                <span className="font-arc-label text-[12px] leading-[16px] font-semibold uppercase tracking-[0.5px] text-[#00658E]">
+                  The TheraLink Ecosystem
+                </span>
+                <h2 className="font-arc-display text-[32px] lg:text-[40px] leading-[46px] tracking-[-0.75px] font-extrabold text-[#152238] mt-1.5">
+                  Five pillars built for care and connection.
+                </h2>
+              </div>
+              <p className="text-[16px] leading-[26px] text-[#44474D] max-w-md">
+                One trusted talent ecosystem uniting healthcare organizations, families, and vetted clinicians for lasting outcomes.
+              </p>
             </div>
-            <div className="flex flex-col items-center gap-2">
-              <span className="material-symbols-outlined text-[#F5A623] text-[32px]" aria-hidden="true">diversity_3</span>
-              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#152238]">B2C HIRING</h2>
-              <p className="text-[14px] leading-[22px] text-[#44474D]">Connecting families with trusted therapy experts</p>
+
+            {/* Tier 1: Primary Audience Pathways */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+              {/* 01 · B2B Hiring */}
+              <Link
+                to="/for-organizations"
+                className="group relative overflow-hidden rounded-3xl bg-[#152238] p-9 text-[#F8FAFC] flex flex-col justify-between min-h-[250px] hover:bg-[#0E1C31] transition-colors no-underline"
+              >
+                <svg className="pointer-events-none absolute -right-14 -top-14 h-56 w-56 opacity-15" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+                  <circle cx="100" cy="100" r="90" stroke="#1FA2DF" strokeWidth="2" />
+                  <circle cx="100" cy="100" r="64" stroke="#1FA2DF" strokeWidth="2" />
+                </svg>
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between mb-6">
+                    <span className="inline-flex items-center gap-2 rounded-full bg-[#1FA2DF] px-3.5 py-1.5 font-arc-label text-xs font-bold text-[#152238]">
+                      <span className="material-symbols-outlined text-[17px]" aria-hidden="true">domain</span>
+                      01 · B2B HIRING
+                    </span>
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#334155] text-[#CBD5E1] group-hover:border-[#1FA2DF] group-hover:text-[#1FA2DF] transition-colors">
+                      <span className="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_forward</span>
+                    </span>
+                  </div>
+                  <h3 className="font-arc-display text-[28px] leading-[34px] tracking-[-0.25px] font-bold text-[#F8FAFC]">
+                    For Healthcare Organizations
+                  </h3>
+                  <p className="text-[16px] leading-[26px] text-[#CBD5E1] mt-2.5 max-w-lg">
+                    Staff outpatient clinics, school districts, and hospital rehab teams with pre-vetted SLP, OT, PT, and BCBA clinicians in 48 hours.
+                  </p>
+                </div>
+                <div className="relative z-10 mt-8 pt-5 border-t border-[#334155] flex items-center justify-between text-[14px] leading-[22px]">
+                  <span className="font-semibold text-[#1FA2DF]">48-hour curated shortlist</span>
+                  <span className="font-arc-label font-semibold text-[#F8FAFC] group-hover:text-[#1FA2DF] transition-colors">
+                    Hire for your team →
+                  </span>
+                </div>
+              </Link>
+
+              {/* 02 · B2C Hiring */}
+              <Link
+                to="/for-families"
+                className="group relative overflow-hidden rounded-3xl bg-white border border-[#D8DCE3] p-9 flex flex-col justify-between min-h-[250px] hover:border-[#F5A623] transition-colors no-underline"
+              >
+                <svg className="pointer-events-none absolute -right-14 -top-14 h-56 w-56 opacity-25" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+                  <circle cx="100" cy="100" r="90" stroke="#F5A623" strokeWidth="2" />
+                  <circle cx="100" cy="100" r="64" stroke="#F5A623" strokeWidth="2" />
+                </svg>
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between mb-6">
+                    <span className="inline-flex items-center gap-2 rounded-full bg-[#F5A623] px-3.5 py-1.5 font-arc-label text-xs font-bold text-[#152238]">
+                      <span className="material-symbols-outlined text-[17px]" aria-hidden="true">diversity_3</span>
+                      02 · B2C HIRING
+                    </span>
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#D8DCE3] text-[#44474D] group-hover:border-[#F5A623] group-hover:text-[#152238] transition-colors">
+                      <span className="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_forward</span>
+                    </span>
+                  </div>
+                  <h3 className="font-arc-display text-[28px] leading-[34px] tracking-[-0.25px] font-bold text-[#152238]">
+                    For Families &amp; Individuals
+                  </h3>
+                  <p className="text-[16px] leading-[26px] text-[#44474D] mt-2.5 max-w-lg">
+                    Connect directly with compassionate, background-checked therapists for in-home, clinic, or teletherapy care tailored to your schedule.
+                  </p>
+                </div>
+                <div className="relative z-10 mt-8 pt-5 border-t border-[#D8DCE3] flex items-center justify-between text-[14px] leading-[22px]">
+                  <span className="font-semibold text-[#152238]">100% background checked</span>
+                  <span className="font-arc-label font-semibold text-[#00658E] group-hover:text-[#152238] transition-colors">
+                    Find family care →
+                  </span>
+                </div>
+              </Link>
             </div>
-            <div className="flex flex-col items-center gap-2">
-              <span className="material-symbols-outlined text-[#845EC2] text-[32px]" aria-hidden="true">groups</span>
-              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#573093]">TALENT POOL</h2>
-              <p className="text-[14px] leading-[22px] text-[#44474D]">Curated database of qualified &amp; verified therapists</p>
-            </div>
-            <div id="trust" className="flex flex-col items-center gap-2">
-              <span className="material-symbols-outlined text-[#14B8A6] text-[32px]" aria-hidden="true">verified_user</span>
-              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#00658E]">TRUST &amp; QUALITY</h2>
-              <p className="text-[14px] leading-[22px] text-[#44474D]">Verified professionals. Reliable placements. Better outcomes.</p>
-            </div>
-            <div className="flex flex-col items-center gap-2">
-              <span className="material-symbols-outlined text-[#F2543D] text-[32px]" aria-hidden="true">trending_up</span>
-              <h2 className="font-arc-display font-bold text-[16px] leading-[26px] text-[#573093]">IMPACT &amp; LEGACY</h2>
-              <p className="text-[14px] leading-[22px] text-[#44474D]">Building a stronger therapy community for generations</p>
+
+            {/* Tier 2: Unified 3-Pillar Foundation Bar */}
+            <div className="rounded-3xl bg-white border border-[#D8DCE3] grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[#D8DCE3] overflow-hidden">
+              <a href="#talent" className="group p-8 flex items-start gap-4 hover:bg-[#F3EFFB]/35 transition-colors no-underline">
+                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#F3EFFB] text-[#573093]">
+                  <span className="material-symbols-outlined text-[24px]" aria-hidden="true">groups</span>
+                </span>
+                <div>
+                  <span className="font-arc-label text-xs font-bold text-[#573093]">03 · TALENT POOL</span>
+                  <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238] mt-1">
+                    1,400+ Vetted Clinicians
+                  </h3>
+                  <p className="text-[14px] leading-[22px] text-[#44474D] mt-1.5">
+                    Active speech, physical, occupational, and behavioral therapists across 42 states.
+                  </p>
+                </div>
+              </a>
+
+              <a id="trust" href="#process" className="group p-8 flex items-start gap-4 hover:bg-[#E6F8F5]/35 transition-colors no-underline">
+                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#E6F8F5] text-[#00658E]">
+                  <span className="material-symbols-outlined text-[24px]" aria-hidden="true">verified_user</span>
+                </span>
+                <div>
+                  <span className="font-arc-label text-xs font-bold text-[#00658E]">04 · TRUST &amp; QUALITY</span>
+                  <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238] mt-1">
+                    Primary-Source Verified
+                  </h3>
+                  <p className="text-[14px] leading-[22px] text-[#44474D] mt-1.5">
+                    Every clinician passes license checks, peer interviews, and a 90-day guarantee.
+                  </p>
+                </div>
+              </a>
+
+              <a href="#mission" className="group p-8 flex items-start gap-4 hover:bg-[#FFEBE8]/35 transition-colors no-underline">
+                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFEBE8] text-[#152238]">
+                  <span className="material-symbols-outlined text-[24px]" aria-hidden="true">trending_up</span>
+                </span>
+                <div>
+                  <span className="font-arc-label text-xs font-bold text-[#152238]">05 · IMPACT &amp; LEGACY</span>
+                  <h3 className="font-arc-display text-[20px] leading-[28px] font-bold text-[#152238] mt-1">
+                    Built for Lasting Care
+                  </h3>
+                  <p className="text-[14px] leading-[22px] text-[#44474D] mt-1.5">
+                    Sustainable caseloads and long-term retention so therapists and families thrive.
+                  </p>
+                </div>
+              </a>
             </div>
           </div>
         </section>
