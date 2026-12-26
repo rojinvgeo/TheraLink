@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Briefcase, AlertTriangle, RefreshCw, Mail, Search, X } from 'lucide-react';
-import { Badge, Button, Alert, Input, Select } from '../components/ui';
+import { AlertTriangle, RefreshCw, Mail, Search, X } from 'lucide-react';
+import { Button, Alert, Input, Select } from '../components/ui';
 import type { Vacancy } from '../features/vacancies/vacancyTypes';
 import { VacanciesList } from '../features/vacancies/VacanciesList';
 import { getVacancies } from '../api/vacancies';
@@ -113,109 +113,133 @@ export default function VacanciesPage(): ReactNode {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
+    <div className="flex flex-col gap-10 pb-8">
       {/* HEADER SECTION */}
-      <section style={{ borderBottom: '1px solid var(--color-border-base)', paddingBottom: 'var(--space-8)' }}>
-        <Badge variant="purple" icon={<Briefcase size={12} />}>Opportunities</Badge>
-        <h1 style={{ fontSize: '2.5rem', fontFamily: 'var(--font-display)', fontWeight: 700, marginTop: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
-          Active Placements & Openings
-        </h1>
-        <p style={{ color: 'var(--color-text-secondary)', maxWidth: '650px', lineHeight: '1.5', fontSize: '1.05rem' }}>
-          Explore current staffing vacancies within our school district, clinical facility, and in-home therapist network. Find your next rewarding assignment.
-        </p>
-      </section>
-
-      {/* SEARCH & FILTER BAR (shown when active vacancies exist) */}
-      {!isLoading && hasAnyVacancies && (
-        <section
-          aria-label="Search and filter vacancies"
-          className="bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-xs"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-            <div className="[&_.form-group]:mb-0">
-              <Input
-                id="vacancy-search-input"
-                label="Search"
-                placeholder="Search title, role, or keyword..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                icon={<Search size={16} />}
-              />
+      <section className="pt-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <div className="flex items-center gap-1.5 mb-4" aria-hidden="true">
+              <span className="h-1 w-5 rounded-full bg-[#1FA2DF]" />
+              <span className="h-1 w-5 rounded-full bg-[#F5A623]" />
+              <span className="h-1 w-5 rounded-full bg-[#845EC2]" />
+              <span className="h-1 w-5 rounded-full bg-[#F2543D]" />
             </div>
-
-            <div className="[&_.form-group]:mb-0">
-              <Select
-                id="vacancy-location-filter"
-                label="Location"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                options={[
-                  { value: '', label: 'All Locations' },
-                  ...locationOptions.map((loc) => ({ value: loc, label: loc })),
-                ]}
-              />
-            </div>
-
-            <div className="[&_.form-group]:mb-0">
-              <Select
-                id="vacancy-type-filter"
-                label="Job Type"
-                value={employmentType}
-                onChange={(e) => setEmploymentType(e.target.value)}
-                options={EMPLOYMENT_TYPE_OPTIONS}
-              />
-            </div>
-
-            <div className="[&_.form-group]:mb-0">
-              <Select
-                id="vacancy-specialisation-filter"
-                label="Specialisation"
-                value={specialisation}
-                onChange={(e) => setSpecialisation(e.target.value)}
-                options={[
-                  { value: '', label: 'All Specialisations' },
-                  ...specialisationOptions.map((spec) => ({ value: spec, label: spec })),
-                ]}
-              />
-            </div>
+            <span className="font-['Plus_Jakarta_Sans'] text-xs font-semibold uppercase tracking-wider text-[#00658E]">
+              Opportunities
+            </span>
+            <h1 className="font-['Urbanist'] text-4xl sm:text-5xl leading-tight font-extrabold text-[#152238] mt-2 text-balance m-0">
+              Active <span className="text-[#00658E]">Placements &amp; Openings</span>
+            </h1>
+            <p className="font-['Mulish'] text-base sm:text-lg text-[#44474D] mt-3 leading-relaxed text-pretty m-0">
+              Explore current staffing vacancies within our school district, clinical facility, and in-home therapist network. Find your next rewarding assignment.
+            </p>
           </div>
-
-          {(hasActiveFilters || isFiltering) && (
-            <div className="flex items-center justify-between gap-3 mt-4 pt-3 border-t border-slate-100">
-              <span className="text-xs text-slate-500">
-                {isFiltering ? 'Updating openings...' : `Showing ${vacancies.length} matching ${vacancies.length === 1 ? 'opening' : 'openings'}`}
+          {!isLoading && hasAnyVacancies && (
+            <div className="flex items-center gap-3 shrink-0">
+              <span className="rounded-full bg-[#E5F3FF] px-4 py-2 font-['Plus_Jakarta_Sans'] text-xs font-bold uppercase tracking-wider text-[#00658E]">
+                {vacancies.length} {vacancies.length === 1 ? 'Open Role' : 'Open Roles'}
               </span>
-              {hasActiveFilters && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleClearFilters}
-                  icon={<X size={14} />}
-                >
-                  Clear Filters
-                </Button>
-              )}
             </div>
           )}
-        </section>
-      )}
+        </div>
+
+        {/* BRAND-ARC SEARCH & FILTER BAR */}
+        {!isLoading && hasAnyVacancies && (
+          <div
+            aria-label="Search and filter vacancies"
+            role="region"
+            className="mt-8 rounded-2xl bg-[#FAF7F2] border border-[#D8DCE3] p-5"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+              <div className="[&_.form-group]:mb-0 [&_.form-label]:text-xs [&_.form-label]:font-bold [&_.form-label]:uppercase [&_.form-label]:tracking-wider [&_.form-label]:text-[#152238] [&_.form-input]:rounded-xl [&_.form-input]:border-[#D8DCE3] [&_.form-input]:bg-white">
+                <Input
+                  id="vacancy-search-input"
+                  label="Search"
+                  placeholder="Search title, role, or keyword"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  icon={<Search size={16} />}
+                />
+              </div>
+
+              <div className="[&_.form-group]:mb-0 [&_.form-label]:text-xs [&_.form-label]:font-bold [&_.form-label]:uppercase [&_.form-label]:tracking-wider [&_.form-label]:text-[#152238] [&_.form-select]:rounded-xl [&_.form-select]:border-[#D8DCE3] [&_.form-select]:bg-white">
+                <Select
+                  id="vacancy-location-filter"
+                  label="Location"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  options={[
+                    { value: '', label: 'All Locations' },
+                    ...locationOptions.map((loc) => ({ value: loc, label: loc })),
+                  ]}
+                />
+              </div>
+
+              <div className="[&_.form-group]:mb-0 [&_.form-label]:text-xs [&_.form-label]:font-bold [&_.form-label]:uppercase [&_.form-label]:tracking-wider [&_.form-label]:text-[#152238] [&_.form-select]:rounded-xl [&_.form-select]:border-[#D8DCE3] [&_.form-select]:bg-white">
+                <Select
+                  id="vacancy-type-filter"
+                  label="Job Type"
+                  value={employmentType}
+                  onChange={(e) => setEmploymentType(e.target.value)}
+                  options={EMPLOYMENT_TYPE_OPTIONS}
+                />
+              </div>
+
+              <div className="[&_.form-group]:mb-0 [&_.form-label]:text-xs [&_.form-label]:font-bold [&_.form-label]:uppercase [&_.form-label]:tracking-wider [&_.form-label]:text-[#152238] [&_.form-select]:rounded-xl [&_.form-select]:border-[#D8DCE3] [&_.form-select]:bg-white">
+                <Select
+                  id="vacancy-specialisation-filter"
+                  label="Specialisation"
+                  value={specialisation}
+                  onChange={(e) => setSpecialisation(e.target.value)}
+                  options={[
+                    { value: '', label: 'All Specialisations' },
+                    ...specialisationOptions.map((spec) => ({ value: spec, label: spec })),
+                  ]}
+                />
+              </div>
+            </div>
+
+            {(hasActiveFilters || isFiltering) && (
+              <div className="flex items-center justify-between gap-3 mt-4 pt-3 border-t border-[#D8DCE3]">
+                <span className="font-['Mulish'] text-xs font-semibold text-[#44474D]">
+                  {isFiltering
+                    ? 'Updating openings...'
+                    : `Showing ${vacancies.length} matching ${vacancies.length === 1 ? 'opening' : 'openings'}`}
+                </span>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleClearFilters}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#D8DCE3] hover:border-[#00658E] px-3.5 py-1.5 font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#00658E] hover:text-[#152238] transition-colors cursor-pointer"
+                  >
+                    <X size={13} aria-hidden="true" />
+                    Clear Filters
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* DYNAMIC CONTENT CONTAINER */}
-      <div style={{ minHeight: '300px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+      <div className="min-h-[300px] flex flex-col justify-center">
         {isLoading ? (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-4)', padding: 'var(--space-12) 0' }}>
-            <RefreshCw className="animate-spin text-brand-blue" size={32} />
-            <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.925rem' }}>Retrieving open vacancies...</p>
+          <div className="flex flex-col items-center justify-center gap-4 py-12">
+            <RefreshCw className="animate-spin text-[#1FA2DF]" size={32} />
+            <p className="font-['Mulish'] text-sm text-[#44474D] m-0">
+              Retrieving open vacancies...
+            </p>
           </div>
         ) : error ? (
-          <div style={{ maxWidth: '600px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <Alert 
-              variant="error" 
-              title="Connection Error" 
+          <div className="max-w-xl mx-auto flex flex-col gap-4">
+            <Alert
+              variant="error"
+              title="Connection Error"
               icon={<AlertTriangle size={20} />}
               description={error}
             />
-            <div style={{ display: 'flex', gap: 'var(--space-3)', justifyContent: 'center' }}>
+            <div className="flex gap-3 justify-center">
               <Button variant="outline" onClick={fetchInitialVacancies} icon={<RefreshCw size={16} />}>
                 Try Again
               </Button>

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Briefcase, ArrowRight, Star, Stethoscope } from 'lucide-react';
-import { Card, Button, Badge } from '../../components/ui';
+import { MapPin, ArrowRight, Star } from 'lucide-react';
 import type { Vacancy } from './vacancyTypes';
 
 interface VacancyCardProps {
@@ -32,57 +31,63 @@ export function VacancyCard({ vacancy }: VacancyCardProps): ReactNode {
     navigate(`/contact?type=therapist&vacancy=${vacancy.slug}`);
   };
 
-  const cardHighlightClasses = vacancy.isFeatured
-    ? 'border-2 border-accent-orange/45 bg-gradient-to-b from-orange-50/40 via-white to-white shadow-md hover:border-accent-orange/70'
-    : 'bg-white hover:border-accent-purple/40 hover:shadow-purple-500/5';
+  const cardSurfaceClass = vacancy.isFeatured
+    ? 'border-[#F5A623]/55 bg-[#FAF7F2]/40 hover:border-[#F5A623]'
+    : 'border-[#D8DCE3] bg-white hover:border-[#1FA2DF]/60';
 
   return (
-    <Card hoverable className={`flex flex-col h-full p-6 justify-between transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl ${cardHighlightClasses}`}>
-      <div className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="font-display text-xl font-bold text-slate-900 leading-tight">
-            {vacancy.title}
-          </h3>
-          {vacancy.isFeatured && (
-            <Badge variant="orange" icon={<Star size={12} />} className="shrink-0">
-              Featured
-            </Badge>
-          )}
-        </div>
-        
-        <div className="flex flex-wrap gap-2 mb-2">
-          {vacancy.location && (
-            <Badge variant="blue" icon={<MapPin size={12} />}>
-              {vacancy.location}
-            </Badge>
-          )}
+    <article
+      className={`rounded-2xl border p-6 flex flex-col justify-between h-full transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${cardSurfaceClass}`}
+    >
+      <div>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            {vacancy.specialisation && (
+              <span className="rounded-full bg-[#E5F3FF] px-3 py-1 font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#00658E]">
+                {vacancy.specialisation}
+              </span>
+            )}
+            {vacancy.isFeatured && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF6E5] px-2.5 py-1 font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#B45309]">
+                <Star size={11} aria-hidden="true" />
+                Featured
+              </span>
+            )}
+          </div>
           {vacancy.employmentType && (
-            <Badge variant="purple" icon={<Briefcase size={12} />}>
+            <span className="text-xs font-semibold text-[#44474D]">
               {getEmploymentTypeLabel(vacancy.employmentType)}
-            </Badge>
-          )}
-          {vacancy.specialisation && (
-            <Badge variant="teal" icon={<Stethoscope size={12} />}>
-              {vacancy.specialisation}
-            </Badge>
+            </span>
           )}
         </div>
 
-        <p className="text-slate-600 text-sm leading-relaxed mb-6">
+        <h3 className="font-['Urbanist'] text-lg font-bold text-[#152238] mt-4 mb-0 leading-snug">
+          {vacancy.title}
+        </h3>
+
+        {vacancy.location && (
+          <p className="text-xs font-semibold text-[#00658E] mt-1.5 flex items-center gap-1 mb-0">
+            <MapPin size={14} className="shrink-0" aria-hidden="true" />
+            <span>{vacancy.location}</span>
+          </p>
+        )}
+
+        <p className="font-['Mulish'] text-sm text-[#44474D] mt-3 leading-relaxed mb-0">
           {vacancy.summary}
         </p>
       </div>
 
-      <Button
-        variant="purple"
-        onClick={handleInterestClick}
-        className="w-full justify-center mt-auto"
-        icon={<ArrowRight size={16} />}
-        iconPosition="right"
-      >
-        Express Interest
-      </Button>
-    </Card>
+      <div className="mt-6 pt-4 border-t border-[#D8DCE3] flex items-center justify-end gap-3">
+        <button
+          type="button"
+          onClick={handleInterestClick}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#152238] hover:bg-[#0E1C31] px-5 py-2.5 font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#F8FAFC] transition-colors cursor-pointer border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1FA2DF]"
+        >
+          Express Interest
+          <ArrowRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+    </article>
   );
 }
 export default VacancyCard;

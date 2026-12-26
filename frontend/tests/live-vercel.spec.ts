@@ -952,4 +952,19 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
     await page.getByRole('button', { name: /Get Started Now/i }).click();
     await expect(page).toHaveURL(/\/partner\/register/);
   });
+
+  test('Vacancies Page Brand-Arc redesign renders cleanly on live site', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${LIVE_URL}/vacancies`, { waitUntil: 'domcontentloaded' });
+
+    await expect(
+      page.getByRole('heading', { name: /Active\s*Placements & Openings/i })
+    ).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Opportunities')).toBeVisible();
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(hasOverflow).toBe(false);
+  });
 });
