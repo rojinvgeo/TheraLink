@@ -23,11 +23,16 @@ test.describe('Recruitment Partner Plan Brand-Arc Redesign', () => {
 
     await expect(page.getByText('Recruitment Partner Plan')).toBeVisible();
     await expect(page.getByRole('heading', { name: '₹2,500' })).toBeVisible();
+    await expect(page.getByText('Partnership Program')).toBeVisible();
+    await expect(page.getByText('Simple 4-Step Activation')).toBeVisible();
 
     await expect(page.getByRole('heading', { name: 'How It Works' })).toBeVisible();
     for (const step of ['Create Account', 'Complete Details', 'Make Payment', 'Start Working']) {
       await expect(page.getByRole('heading', { name: step })).toBeVisible();
     }
+    await expect(page.getByText('Zero Hidden Renewals')).toBeVisible();
+    await expect(page.getByText('1,400+ Vetted Clinicians')).toBeVisible();
+    await expect(page.getByText('Dedicated Partner Desk')).toBeVisible();
 
     const hasOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth

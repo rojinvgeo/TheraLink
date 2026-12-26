@@ -936,6 +936,8 @@ test.describe('Live Website Smoke & E2E Suite (Vercel)', () => {
 
     await expect(page.getByText('Recruitment Partner Plan')).toBeVisible();
     await expect(page.getByRole('heading', { name: '₹2,500' })).toBeVisible();
+    await expect(page.getByText('Partnership Program')).toBeVisible();
+    await expect(page.getByText('Zero Hidden Renewals')).toBeVisible();
 
     await expect(page.getByRole('heading', { name: 'How It Works' })).toBeVisible();
     for (const step of ['Create Account', 'Complete Details', 'Make Payment', 'Start Working']) {
